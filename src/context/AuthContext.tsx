@@ -1,4 +1,3 @@
-
 import {
     createContext,
     useContext,
@@ -26,9 +25,7 @@ type AuthContextType = {
 // CONTEXT
 // =========================================================
 
-const AuthContext = createContext<AuthContextType | undefined>(
-    undefined
-);
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 type AuthProviderProps = {
     children: ReactNode;
@@ -56,17 +53,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         const {
             data: { subscription },
-        } = supabase.auth.onAuthStateChange(
-            (_event, currentSession) => {
-                authEventVersion.current += 1;
+        } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+            authEventVersion.current += 1;
 
-                if (!isMounted) return;
+            if (!isMounted) return;
 
-                setSession(currentSession);
-                setUser(currentSession?.user ?? null);
-                setLoading(false);
-            }
-        );
+            setSession(currentSession);
+            setUser(currentSession?.user ?? null);
+            setLoading(false);
+        });
 
         // -------------------------------------------------
         // RESTORE EXISTING SESSION
@@ -76,8 +71,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             const versionAtStart = authEventVersion.current;
 
             try {
-                const { data, error } =
-                    await supabase.auth.getSession();
+                const { data, error } = await supabase.auth.getSession();
 
                 if (error) {
                     throw error;
@@ -96,12 +90,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
                 setSession(restoredSession);
                 setUser(restoredSession?.user ?? null);
-
             } catch (error) {
-                console.error(
-                    "Session restoration failed:",
-                    error
-                );
+                console.error("Session restoration failed:", error);
 
                 if (
                     !isMounted ||
@@ -112,7 +102,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
                 setSession(null);
                 setUser(null);
-
             } finally {
                 // Only finish initialization if no newer auth
                 // event has superseded this session lookup.
@@ -158,9 +147,7 @@ export function useAuth() {
     const context = useContext(AuthContext);
 
     if (!context) {
-        throw new Error(
-            "useAuth must be used inside an AuthProvider."
-        );
+        throw new Error("useAuth must be used inside an AuthProvider.");
     }
 
     return context;

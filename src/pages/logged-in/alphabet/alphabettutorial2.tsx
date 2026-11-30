@@ -15,6 +15,7 @@ import { useLanguage } from "../../../context/LanguageContext";
 import { useAudio } from "../../../context/AudioContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 const ALPHABET = "NOPQRSTUVWXYZ".split("");
 const PART_KEY = "part_2";
@@ -817,7 +818,9 @@ export default function AlphabetTutorialPart2() {
 
       setAnswers(updatedAnswers);
       setSelectedAnswer(option);
-      setIsCorrect(option === currentQuestion.answer);
+      const answerIsCorrect = option === currentQuestion.answer;
+      setIsCorrect(answerIsCorrect);
+      playAlphabetSound(answerIsCorrect ? "correct" : "incorrect");
     } catch (error) {
       console.error("Unable to save Quick Test answer:", error);
       setProgressError(

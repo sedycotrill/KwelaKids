@@ -22,6 +22,7 @@ import TermsAndConditionsPage from "./pages/user/termsandcondition";
 import OtpPage from "./pages/user/otp";
 import ForgotPassword from "./pages/user/forgotpassword";
 import ResetPassword from "./pages/user/resetpassword";
+import GoogleAuthCallback from "./pages/user/googleauthcallback";
 
 // =========================================================
 // LOGGED-IN PAGES
@@ -44,7 +45,6 @@ import NumbersComplete from "./pages/logged-in/numbers/numbercomplete";
 import NumbersChampionship from "./pages/logged-in/numbers/numberchampionship";
 import NumbersChampionshipHistory from "./pages/logged-in/numbers/numberchampionshiphistory";
 import NumbersChampionshipSummary from "./pages/logged-in/numbers/numberchampionshipsummary";
-
 
 // GREETINGS PAGES
 import GreetingsPage from "./pages/logged-in/greetings/greetings";
@@ -76,20 +76,10 @@ function DefaultRoute() {
     }
 
     if (session) {
-        return (
-            <Navigate
-                to="/categories"
-                replace
-            />
-        );
+        return <Navigate to="/categories" replace />;
     }
 
-    return (
-        <Navigate
-            to="/signin"
-            replace
-        />
-    );
+    return <Navigate to="/signin" replace />;
 }
 
 // =========================================================
@@ -101,13 +91,15 @@ function App() {
         <AudioProvider>
             <LanguageProvider>
                 <AuthProvider>
-
                     <Routes>
-
                         {/* Default Route */}
+                        <Route path="/" element={<DefaultRoute />} />
+
+                        {/* OAuth callback must stay outside PublicOnlyRoute and ProtectedRoute.
+                            Supabase needs to process it even as the main window updates auth state. */}
                         <Route
-                            path="/"
-                            element={<DefaultRoute />}
+                            path="/auth/callback"
+                            element={<GoogleAuthCallback />}
                         />
 
                         {/* Public Routes */}
@@ -134,10 +126,7 @@ function App() {
                             element={<TermsAndConditionsPage />}
                         />
 
-                        <Route
-                            path="/otp"
-                            element={<OtpPage />}
-                        />
+                        <Route path="/otp" element={<OtpPage />} />
 
                         <Route
                             path="/forgotpassword"
@@ -151,141 +140,98 @@ function App() {
 
                         {/* Protected Routes */}
                         <Route element={<ProtectedRoute />}>
-
                             {/* Categories */}
-                            <Route
-                                path="/categories"
-                                element={<CategoriesPage />}
-                            />
+                            <Route path="/categories" element={<CategoriesPage />} />
 
                             {/* Alphabet */}
-                            <Route
-                                path="/alphabet"
-                                element={<AlphabetPage />}
-                            />
-
+                            <Route path="/alphabet" element={<AlphabetPage />} />
                             <Route
                                 path="/alphabettutorial"
                                 element={<AlphabetTutorial />}
                             />
-
                             <Route
                                 path="/alphabettutorial2"
                                 element={<AlphabetTutorial2 />}
                             />
-
                             <Route
                                 path="/alphabetcomplete"
                                 element={<AlphabetComplete />}
                             />
-
                             <Route
                                 path="/championshipsummary"
                                 element={<AlphabetChampionshipSummary />}
                             />
-
                             <Route
                                 path="/championshiphistory"
                                 element={<AlphabetChampionshipHistory />}
                             />
-
                             <Route
                                 path="/championship"
                                 element={<AlphabetChampionship />}
                             />
 
                             {/* Numbers */}
-                            <Route
-                                path="/numbers"
-                                element={<NumbersPage />}
-                            />
-
+                            <Route path="/numbers" element={<NumbersPage />} />
                             <Route
                                 path="/numberstutorial"
                                 element={<NumbersTutorial />}
                             />
-
                             <Route
                                 path="/numberstutorial2"
                                 element={<NumbersTutorial2 />}
                             />
-
                             <Route
                                 path="/numbercomplete"
                                 element={<NumbersComplete />}
                             />
-
                             <Route
                                 path="/numberscomplete"
                                 element={<NumbersComplete />}
                             />
-
                             <Route
                                 path="/numberchampionship"
                                 element={<NumbersChampionship />}
                             />
-
                             <Route
                                 path="/numberchampionshipsummary"
                                 element={<NumbersChampionshipSummary />}
                             />
-
                             <Route
                                 path="/numberchampionshiphistory"
                                 element={<NumbersChampionshipHistory />}
                             />
 
                             {/* Greetings */}
-                            <Route
-                                path="/greetings"
-                                element={<GreetingsPage />}
-                            />
-
+                            <Route path="/greetings" element={<GreetingsPage />} />
                             <Route
                                 path="/greetingstutorial"
                                 element={<GreetingsTutorial />}
                             />
-
                             <Route
                                 path="/greetingstutorial2"
                                 element={<GreetingsTutorial2 />}
                             />
-
                             <Route
                                 path="/greetingscomplete"
                                 element={<GreetingsComplete />}
                             />
-
                             <Route
                                 path="/greetingschampionship"
                                 element={<GreetingsChampionship />}
                             />
-
                             <Route
                                 path="/greetingschampionshipsummary"
                                 element={<GreetingsChampionshipSummary />}
                             />
-
                             <Route
                                 path="/greetingschampionshiphistory"
                                 element={<GreetingsChampionshipHistory />}
                             />
-
                         </Route>
 
                         {/* Unknown Routes */}
-                        <Route
-                            path="*"
-                            element={
-                                <Navigate
-                                    to="/"
-                                    replace
-                                />
-                            }
-                        />
-
+                        <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
-
                 </AuthProvider>
             </LanguageProvider>
         </AudioProvider>

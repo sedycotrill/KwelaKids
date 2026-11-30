@@ -22,6 +22,7 @@ import {
 import { useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 type ChampionshipQuestion = {
   id: string;
@@ -1029,6 +1030,7 @@ export default function Championship() {
       setAnswers(updatedAnswers);
       setSelectedAnswer(option);
       setShowFeedback(true);
+      playAlphabetSound(isCorrect ? "correct" : "incorrect");
     } catch (saveError) {
       console.error(
         "Error saving Championship answer:",
