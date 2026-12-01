@@ -157,6 +157,11 @@ function App() {
                                 path="/alphabetcomplete"
                                 element={<AlphabetComplete />}
                             />
+
+                            <Route
+                            path="/alphabetchampionshiphistory"
+                            element={<AlphabetChampionshipHistory />}
+                            />
                             <Route
                                 path="/championshipsummary"
                                 element={<AlphabetChampionshipSummary />}

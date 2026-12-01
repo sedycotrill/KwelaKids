@@ -278,7 +278,7 @@ const AlphabetComplete = () => {
   };
 
   const handlePreviousRecords = () => {
-    navigate("/championshiphistory", {
+    navigate("/alphabetchampionshiphistory", {
       state: attempt?.id ? { attemptId: attempt.id } : undefined,
     });
   };
