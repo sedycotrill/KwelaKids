@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  RotateCcw,
   Volume2,
   VolumeX,
   Languages,
@@ -14,12 +13,26 @@ import { useLanguage } from "../../../context/LanguageContext";
 import { useAudio } from "../../../context/AudioContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 const PART_KEY = "part_1";
 const NUMBERS = Array.from({ length: 10 }, (_, index) => String(index + 1));
 
 const PAGE_DESIGN_WIDTH = 1366;
 const MOBILE_MAX_WIDTH = 1023;
+
+const NUMBER_IMAGES: Record<string, { image: string }> = {
+  "1": { image: "1.jpg" },
+  "2": { image: "2.jpg" },
+  "3": { image: "3.jpg" },
+  "4": { image: "4.jpg" },
+  "5": { image: "5.jpg" },
+  "6": { image: "6.jpg" },
+  "7": { image: "7.jpg" },
+  "8": { image: "8.jpg" },
+  "9": { image: "9.jpg" },
+  "10": { image: "10.jpg" },
+};
 
 function detectMobileView() {
   if (typeof window === "undefined") return false;
@@ -83,20 +96,6 @@ function useFitWidth(designWidth: number, enabled: boolean) {
 
   return { outerRef: setOuter, innerRef: setInner, fit };
 }
-
-// Number video timestamps in seconds (1-10)
-const NUMBER_TIMESTAMPS: Record<string, { start: number; end: number }> = {
-  "1": { start: 6, end: 7 },
-  "2": { start: 9, end: 10 },
-  "3": { start: 11, end: 12 },
-  "4": { start: 14, end: 15 },
-  "5": { start: 16, end: 17 },
-  "6": { start: 18, end: 20 },
-  "7": { start: 21, end: 23 },
-  "8": { start: 24, end: 25 },
-  "9": { start: 26, end: 28 },
-  "10": { start: 29, end: 31 },
-};
 
 const DESCRIPTIONS_EN: Record<string, string> = {
   "1": "Raise your index finger straight up while keeping your thumb and the other three fingers folded into your palm. Face your palm forward.",
@@ -225,13 +224,11 @@ export default function NumbersTutorialPart1() {
   const [progressLoading, setProgressLoading] = useState(true);
   const [syncFailed, setSyncFailed] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
-
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const testVideoRef = useRef<HTMLVideoElement>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const total = NUMBERS.length;
   const currentNumber = NUMBERS[currentIndex];
+  const currentNumberImage = NUMBER_IMAGES[currentNumber]?.image;
   const isLast = currentIndex === total - 1;
 
   const checkpointNumber = currentIndex > CHECKPOINT_AFTER_INDEX ? 2 : 1;
@@ -248,7 +245,6 @@ export default function NumbersTutorialPart1() {
           `${user?.id ?? "guest"}-${PART_KEY}-checkpoint-${checkpointNumber}`
         );
 
-  const timestamp = NUMBER_TIMESTAMPS[currentNumber] || { start: 0, end: 5 };
   const description = isTagalog
     ? DESCRIPTIONS_TL[currentNumber]
     : DESCRIPTIONS_EN[currentNumber];
@@ -590,97 +586,6 @@ export default function NumbersTutorialPart1() {
     navigate("/numbers");
   };
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || isQuickTest) return;
-
-    const setVideoSegment = () => {
-      video.pause();
-      video.currentTime = timestamp.start;
-    };
-
-    if (video.readyState >= 1) {
-      setVideoSegment();
-    } else {
-      video.addEventListener("loadedmetadata", setVideoSegment, { once: true });
-    }
-    return () => {
-      video.removeEventListener("loadedmetadata", setVideoSegment);
-    };
-  }, [currentNumber, timestamp.start, isQuickTest]);
-
-  useEffect(() => {
-    if (!isQuickTest) return;
-    const video = testVideoRef.current;
-    if (!video) return;
-
-    const currentQ = QUICK_TEST_QUESTIONS[testIndex];
-    const qTimestamp = NUMBER_TIMESTAMPS[currentQ.number] || { start: 0, end: 5 };
-
-    const setTestVideoSegment = () => {
-      video.pause();
-      video.currentTime = qTimestamp.start;
-    };
-
-    if (video.readyState >= 1) {
-      setTestVideoSegment();
-    } else {
-      video.addEventListener("loadedmetadata", setTestVideoSegment, { once: true });
-    }
-  }, [isQuickTest, testIndex, QUICK_TEST_QUESTIONS]);
-
-  const handleVideoTimeUpdate = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (timestamp.end > timestamp.start && video.currentTime >= timestamp.end) {
-      video.pause();
-    }
-  };
-
-  const handleTestVideoTimeUpdate = () => {
-    const video = testVideoRef.current;
-    if (!video) return;
-    const currentQ = QUICK_TEST_QUESTIONS[testIndex];
-    const qTimestamp = NUMBER_TIMESTAMPS[currentQ.number] || { start: 0, end: 5 };
-    if (qTimestamp.end > qTimestamp.start && video.currentTime >= qTimestamp.end) {
-      video.pause();
-    }
-  };
-
-  const handleVideoPlay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.currentTime >= timestamp.end - 0.1 || video.currentTime < timestamp.start) {
-      video.currentTime = timestamp.start;
-    }
-  };
-
-  const handleTestVideoPlay = () => {
-    const video = testVideoRef.current;
-    if (!video) return;
-    const currentQ = QUICK_TEST_QUESTIONS[testIndex];
-    const qTimestamp = NUMBER_TIMESTAMPS[currentQ.number] || { start: 0, end: 5 };
-    if (video.currentTime >= qTimestamp.end - 0.1 || video.currentTime < qTimestamp.start) {
-      video.currentTime = qTimestamp.start;
-    }
-  };
-
-  const handleReplay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = timestamp.start;
-    video.play().catch(() => {});
-  };
-
-  const handleTestReplay = () => {
-    const video = testVideoRef.current;
-    if (!video) return;
-    const currentQ = QUICK_TEST_QUESTIONS[testIndex];
-    const qTimestamp = NUMBER_TIMESTAMPS[currentQ.number] || { start: 0, end: 5 };
-    video.currentTime = qTimestamp.start;
-    video.play().catch(() => {});
-  };
-
   const handleNext = async () => {
     const isCheckpoint = currentIndex === CHECKPOINT_AFTER_INDEX || isLast;
 
@@ -733,6 +638,7 @@ export default function NumbersTutorialPart1() {
   const renderContent = (_isDesktop: boolean) => {
     if (isQuickTest) {
       const currentQ = QUICK_TEST_QUESTIONS[testIndex];
+      const currentQuestionImage = NUMBER_IMAGES[currentQ.number]?.image;
 
       return (
         <div className="relative w-full min-h-175">
@@ -823,17 +729,19 @@ export default function NumbersTutorialPart1() {
             </div>
 
             <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
-              <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
-                <video
-                  ref={testVideoRef}
-                  src="/videos/FSLnumbers.mp4"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  onTimeUpdate={handleTestVideoTimeUpdate}
-                  onPlay={handleTestVideoPlay}
-                  className="h-full w-full object-contain"
-                />
+              <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-white p-4 sm:p-6">
+                {currentQuestionImage ? (
+                  <img
+                    src={`/numbers/${currentQuestionImage}`}
+                    alt={`FSL number ${currentQ.number}`}
+                    className="h-full w-full object-contain"
+                    draggable={false}
+                  />
+                ) : (
+                  <span className="text-5xl font-black text-[#164B9B]">
+                    {currentQ.number}
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col justify-center gap-4 px-4 py-5 sm:px-6 sm:py-6">
@@ -872,9 +780,11 @@ export default function NumbersTutorialPart1() {
                         onClick={async () => {
                           const updated = [...answers];
                           updated[testIndex] = opt;
+                          const answerIsCorrect = opt === currentQ.answer;
                           setAnswers(updated);
                           setSelectedAnswer(opt);
-                          setIsCorrect(opt === currentQ.answer);
+                          setIsCorrect(answerIsCorrect);
+                          playAlphabetSound(answerIsCorrect ? "correct" : "incorrect");
                           await persistAttemptAnswers(updated, testIndex);
                         }}
                         className={`flex h-14 sm:h-15 items-center justify-center rounded-xl border-b-4 text-xl sm:text-2xl font-black transition-all disabled:cursor-not-allowed ${btnStyle}`}
@@ -884,15 +794,6 @@ export default function NumbersTutorialPart1() {
                     );
                   })}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleTestReplay}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-b-4 border-sky-700 bg-sky-500 text-sm sm:text-base font-extrabold text-white transition-all hover:-translate-y-0.5 hover:bg-sky-600 active:translate-y-0.5 active:border-b-2 sm:w-auto sm:self-start sm:px-6"
-                >
-                  <RotateCcw size={19} aria-hidden="true" />
-                  {isTagalog ? "Panoorin ulit" : "Watch again"}
-                </button>
               </div>
             </div>
 
@@ -1056,17 +957,19 @@ export default function NumbersTutorialPart1() {
 
           {/* TUTORIAL CARD */}
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
-            <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
-              <video
-                ref={videoRef}
-                src="/videos/FSLnumbers.mp4"
-                controls
-                playsInline
-                preload="metadata"
-                onTimeUpdate={handleVideoTimeUpdate}
-                onPlay={handleVideoPlay}
-                className="h-full w-full object-contain"
-              />
+            <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-white p-4 sm:p-6">
+              {currentNumberImage ? (
+                <img
+                  src={`/numbers/${currentNumberImage}`}
+                  alt={`FSL number ${currentNumber}`}
+                  className="h-full w-full object-contain"
+                  draggable={false}
+                />
+              ) : (
+                <span className="text-5xl font-black text-[#164B9B]">
+                  {currentNumber}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-col justify-center gap-4 px-4 py-5 sm:px-6 sm:py-6">
@@ -1083,14 +986,6 @@ export default function NumbersTutorialPart1() {
                   {description}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleReplay}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-b-4 border-sky-700 bg-sky-500 text-sm sm:text-base font-extrabold text-white sm:w-auto sm:px-6"
-              >
-                <RotateCcw size={19} />
-                {isTagalog ? "Panoorin ulit" : "Watch again"}
-              </button>
             </div>
           </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useLayoutEffect } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
@@ -13,6 +13,7 @@ import {
 import { useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 import transitionGirl from "../../../assets/transitiongurl.svg";
 import confetti from "../../../assets/confetti.svg";
@@ -139,6 +140,7 @@ const NumbersComplete = () => {
   const [attempt, setAttempt] = useState<ChampionshipAttempt | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const completionSoundAttemptRef = useRef<string | null>(null);
 
   const userName =
     user?.user_metadata?.username ||
@@ -235,6 +237,27 @@ const NumbersComplete = () => {
       : 0;
 
   const passed = percentage >= PASSING_PERCENTAGE;
+
+  // Play the completion sound once for this completed attempt.
+  // sessionStorage prevents a refresh from replaying the same attempt's sound.
+  const completedAttemptId = attempt?.id ?? null;
+
+  useEffect(() => {
+    if (loading || !completedAttemptId || !user?.id) return;
+    if (completionSoundAttemptRef.current === completedAttemptId) return;
+
+    completionSoundAttemptRef.current = completedAttemptId;
+    const storageKey = `kwelakids:numbers-complete-sfx:${user.id}:${completedAttemptId}`;
+
+    try {
+      if (sessionStorage.getItem(storageKey) === "played") return;
+      sessionStorage.setItem(storageKey, "played");
+    } catch (storageError) {
+      console.warn("Unable to record Numbers completion sound:", storageError);
+    }
+
+    playAlphabetSound("complete");
+  }, [completedAttemptId, loading, user?.id]);
 
   const handleTryAgain = () => {
     navigate("/numberchampionship?newAttempt=true");

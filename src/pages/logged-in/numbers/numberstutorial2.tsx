@@ -15,6 +15,7 @@ import { useLanguage } from "../../../context/LanguageContext";
 import { useAudio } from "../../../context/AudioContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 const NUMBERS = Array.from({ length: 10 }, (_, index) => String(index + 11)); // "11" ... "20"
 const PART_KEY = "part_2";
@@ -25,7 +26,6 @@ const MOBILE_MAX_WIDTH = 1023;
 
 function detectMobileView() {
   if (typeof window === "undefined") return false;
-
   return window.innerWidth <= MOBILE_MAX_WIDTH;
 }
 
@@ -34,9 +34,7 @@ function useIsMobileView() {
 
   useEffect(() => {
     const update = () => setIsMobile(detectMobileView());
-
     update();
-
     window.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
 
@@ -52,7 +50,6 @@ function useIsMobileView() {
 function useFitWidth(designWidth: number, enabled: boolean) {
   const [outer, setOuter] = useState<HTMLDivElement | null>(null);
   const [inner, setInner] = useState<HTMLDivElement | null>(null);
-
   const [fit, setFit] = useState({ scale: 1, height: 0 });
 
   useLayoutEffect(() => {
@@ -60,9 +57,7 @@ function useFitWidth(designWidth: number, enabled: boolean) {
 
     const update = () => {
       const width = outer.clientWidth;
-
       if (!width) return;
-
       const scale = width / designWidth;
       const height = inner.offsetHeight * scale;
 
@@ -74,35 +69,108 @@ function useFitWidth(designWidth: number, enabled: boolean) {
     };
 
     update();
-
     const observer = new ResizeObserver(update);
-
     observer.observe(outer);
     observer.observe(inner);
-
     return () => observer.disconnect();
   }, [outer, inner, enabled, designWidth]);
 
   return { outerRef: setOuter, innerRef: setInner, fit };
 }
 
-// Indexes inside NUMBERS: 0-4 = numbers 11-15, 5-9 = numbers 16-20
-const CHECKPOINTS = {
-  1: { start: 0, end: 4, nextIndex: 5, label: "11–15" },
-  2: { start: 5, end: 9, nextIndex: 9, label: "16–20" },
-} as const;
-
+// Each number has its own video file in public/numbers (11.mp4 ... 20.mp4).
+// These timestamps are relative to the beginning of each individual video.
 const NUMBER_TIMESTAMPS: Record<string, { start: number; end: number }> = {
-  "11": { start: 32, end: 35 },
-  "12": { start: 35, end: 38 },
-  "13": { start: 38, end: 41 },
-  "14": { start: 41, end: 44 },
-  "15": { start: 44, end: 47 },
-  "16": { start: 47, end: 50 },
-  "17": { start: 50, end: 53 },
-  "18": { start: 53, end: 56 },
-  "19": { start: 56, end: 59 },
-  "20": { start: 59, end: 62 },
+  "11": { start: 2, end: 4 },
+  "12": { start: 2, end: 4 },
+  "13": { start: 2, end: 4 },
+  "14": { start: 4, end: 5 },
+  "15": { start: 2, end: 4 },
+  "16": { start: 2, end: 4 },
+  "17": { start: 2, end: 4 },
+  "18": { start: 2, end: 4 },
+  "19": { start: 2.5, end: 5 },
+  "20": { start: 2.5, end: 4 },
+};
+
+const getNumberVideoUrl = (number: string) => `/numbers/${number}.mp4`;
+
+// Seek to the selected number's segment, then attempt autoplay. If the browser
+// blocks autoplay with audio, retry muted so the video can still start.
+const seekAndAutoplayVideo = (
+  video: HTMLVideoElement,
+  startTime: number
+): (() => void) => {
+  let cancelled = false;
+  let seekedHandler: (() => void) | null = null;
+
+  const removeSeekedHandler = () => {
+    if (!seekedHandler) return;
+    video.removeEventListener("seeked", seekedHandler);
+    seekedHandler = null;
+  };
+
+  const startPlayback = () => {
+    if (cancelled) return;
+
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      void playPromise.catch(async (playError: unknown) => {
+        if (cancelled) return;
+
+        const autoplayBlocked =
+          typeof playError === "object" &&
+          playError !== null &&
+          "name" in playError &&
+          playError.name === "NotAllowedError";
+
+        if (!autoplayBlocked) {
+          console.warn("Unable to autoplay number video:", playError);
+          return;
+        }
+
+        // Muted autoplay is permitted by browsers that block audible autoplay.
+        video.muted = true;
+
+        try {
+          await video.play();
+        } catch (mutedPlayError) {
+          if (!cancelled) {
+            console.warn("Unable to autoplay muted number video:", mutedPlayError);
+          }
+        }
+      });
+    }
+  };
+
+  video.pause();
+
+  if (!video.seeking && Math.abs(video.currentTime - startTime) < 0.05) {
+    startPlayback();
+  } else {
+    seekedHandler = () => {
+      removeSeekedHandler();
+      startPlayback();
+    };
+
+    video.addEventListener("seeked", seekedHandler, { once: true });
+    video.currentTime = startTime;
+
+    // Some browsers complete a seek immediately without firing a later event.
+    if (
+      !video.seeking &&
+      Math.abs(video.currentTime - startTime) < 0.05
+    ) {
+      removeSeekedHandler();
+      startPlayback();
+    }
+  }
+
+  return () => {
+    cancelled = true;
+    removeSeekedHandler();
+    video.pause();
+  };
 };
 
 const DESCRIPTIONS_EN: Record<string, string> = Object.fromEntries(
@@ -171,20 +239,22 @@ const ERROR_MESSAGES: Record<ProgressErrorKey, { en: string; tl: string }> = {
 
 const shuffle = <T,>(items: T[]): T[] => {
   const result = [...items];
-
   for (let i = result.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [result[i], result[j]] = [result[j], result[i]];
   }
-
   return result;
 };
+
+const CHECKPOINTS = {
+  1: { start: 0, end: 4, nextIndex: 5, label: "11–15" },
+  2: { start: 5, end: 9, nextIndex: 9, label: "16–20" },
+} as const;
 
 const createQuickTestQuestions = (
   checkpointNumber: CheckpointNumber
 ): QuickTestQuestion[] => {
   const checkpoint = CHECKPOINTS[checkpointNumber];
-
   const questionNumbers = shuffle(
     NUMBERS.slice(checkpoint.start, checkpoint.end + 1)
   ).slice(0, QUICK_TEST_LENGTH);
@@ -223,9 +293,7 @@ export default function NumbersTutorialPart2() {
   const { language, toggleLanguage } = useLanguage();
   const { isPlaying, volume, toggleMusic } = useAudio();
   const { user, loading: authLoading } = useAuth();
-
   const isTagalog = language === "tl";
-
   const isMobileView = useIsMobileView();
 
   const {
@@ -241,11 +309,9 @@ export default function NumbersTutorialPart2() {
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [attemptCheckpoint, setAttemptCheckpoint] =
     useState<CheckpointNumber | null>(null);
-
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
   const [answers, setAnswers] = useState<(string | null)[]>(emptyAnswers());
-
   const [progressLoading, setProgressLoading] = useState(true);
   const [progressSaving, setProgressSaving] = useState(false);
   const [progressError, setProgressError] = useState<ProgressErrorKey | null>(
@@ -255,10 +321,8 @@ export default function NumbersTutorialPart2() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const testVideoRef = useRef<HTMLVideoElement>(null);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingSaves = useRef(0);
-
   const completionRef = useRef<{
     score: number | null;
     completedAt: string | null;
@@ -266,9 +330,8 @@ export default function NumbersTutorialPart2() {
 
   const total = NUMBERS.length;
   const currentNumber = NUMBERS[currentIndex];
-  const timestamp = NUMBER_TIMESTAMPS[currentNumber] ?? { start: 0, end: 5 };
+  const timestamp = NUMBER_TIMESTAMPS[currentNumber];
   const isMusicActive = isPlaying && volume > 0;
-
   const description = isTagalog
     ? DESCRIPTIONS_TL[currentNumber]
     : DESCRIPTIONS_EN[currentNumber];
@@ -294,7 +357,6 @@ export default function NumbersTutorialPart2() {
     }
 
     const result = completion ?? completionRef.current;
-
     const progressData = {
       user_id: user.id,
       part_key: PART_KEY,
@@ -316,7 +378,6 @@ export default function NumbersTutorialPart2() {
       const { error } = await supabase
         .from("numbers_progress")
         .upsert(progressData, { onConflict: "user_id,part_key" });
-
       if (error) throw error;
     });
 
@@ -336,10 +397,7 @@ export default function NumbersTutorialPart2() {
       })
       .finally(() => {
         pendingSaves.current -= 1;
-
-        if (pendingSaves.current === 0) {
-          setProgressSaving(false);
-        }
+        if (pendingSaves.current === 0) setProgressSaving(false);
       });
   };
 
@@ -367,7 +425,6 @@ export default function NumbersTutorialPart2() {
       .single();
 
     if (error) throw error;
-
     await saveProgress(currentIndex, 0, initialAnswers, true);
 
     setQuestions(generatedQuestions);
@@ -387,13 +444,10 @@ export default function NumbersTutorialPart2() {
       questions.length === QUICK_TEST_LENGTH
     ) {
       await saveProgress(currentIndex, testIndex, answers, true);
-
       const savedAnswer = answers[testIndex] ?? null;
       setSelectedAnswer(savedAnswer);
       setIsCorrect(
-        savedAnswer === null
-          ? null
-          : savedAnswer === questions[testIndex].answer
+        savedAnswer === null ? null : savedAnswer === questions[testIndex].answer
       );
       setIsQuickTest(true);
       return;
@@ -404,7 +458,6 @@ export default function NumbersTutorialPart2() {
 
   useEffect(() => {
     if (authLoading) return;
-
     if (!user) {
       setProgressLoading(false);
       setProgressError("signIn");
@@ -435,7 +488,6 @@ export default function NumbersTutorialPart2() {
           Math.max(Number(data.tutorial_current_index ?? 0), 0),
           NUMBERS.length - 1
         );
-
         setCurrentIndex(safeNumberIndex);
 
         completionRef.current = {
@@ -454,7 +506,6 @@ export default function NumbersTutorialPart2() {
         if (!data.tutorial_is_quick_test) return;
 
         const checkpointNumber = getCheckpointNumber(safeNumberIndex);
-
         const { data: attempt, error: attemptError } = await supabase
           .from("numbers_assessment_attempts")
           .select("id, questions, answers, checkpoint_number")
@@ -468,19 +519,16 @@ export default function NumbersTutorialPart2() {
           .maybeSingle();
 
         if (attemptError) throw attemptError;
-        if (!isMounted) return;
-        if (!attempt) return;
+        if (!isMounted || !attempt) return;
 
         const restoredQuestions = Array.isArray(attempt.questions)
           ? (attempt.questions as QuickTestQuestion[])
           : [];
-
         if (restoredQuestions.length !== QUICK_TEST_LENGTH) return;
 
         const attemptAnswers = Array.isArray(attempt.answers)
           ? attempt.answers
           : [];
-
         const restoredAnswers = Array.from(
           { length: QUICK_TEST_LENGTH },
           (_, index) =>
@@ -493,7 +541,6 @@ export default function NumbersTutorialPart2() {
           Math.max(Number(data.tutorial_test_index ?? 0), 0),
           QUICK_TEST_LENGTH - 1
         );
-
         const restoredAnswer = restoredAnswers[safeTestIndex];
 
         setQuestions(restoredQuestions);
@@ -517,36 +564,40 @@ export default function NumbersTutorialPart2() {
     };
 
     void loadProgress();
-
     return () => {
       isMounted = false;
     };
   }, [user, authLoading]);
 
+  // Autoplay the selected number whenever the tutorial opens or changes number.
   useEffect(() => {
     if (isQuickTest) return;
 
     const video = videoRef.current;
     if (!video) return;
 
-    const setVideoSegment = () => {
-      video.pause();
-      video.currentTime = timestamp.start;
+    let cancelled = false;
+    let cleanupPlayback: (() => void) | null = null;
+
+    const startNumberVideo = () => {
+      if (cancelled) return;
+      cleanupPlayback = seekAndAutoplayVideo(video, timestamp.start);
     };
 
     if (video.readyState >= 1) {
-      setVideoSegment();
+      startNumberVideo();
     } else {
-      video.addEventListener("loadedmetadata", setVideoSegment, {
-        once: true,
-      });
+      video.addEventListener("loadedmetadata", startNumberVideo, { once: true });
     }
 
     return () => {
-      video.removeEventListener("loadedmetadata", setVideoSegment);
+      cancelled = true;
+      video.removeEventListener("loadedmetadata", startNumberVideo);
+      cleanupPlayback?.();
     };
-  }, [currentNumber, timestamp.start, timestamp.end, isQuickTest]);
+  }, [currentNumber, timestamp.start, isQuickTest]);
 
+  // Autoplay each new Quick Test number after its individual clip loads.
   useEffect(() => {
     if (!isQuickTest || questions.length === 0) return;
 
@@ -556,36 +607,35 @@ export default function NumbersTutorialPart2() {
     const currentQuestion = questions[testIndex];
     if (!currentQuestion) return;
 
-    const questionTimestamp = NUMBER_TIMESTAMPS[currentQuestion.number] ?? {
-      start: 0,
-      end: 5,
-    };
+    const questionTimestamp = NUMBER_TIMESTAMPS[currentQuestion.number];
+    if (!questionTimestamp) return;
 
-    const setTestVideoSegment = () => {
-      video.pause();
-      video.currentTime = questionTimestamp.start;
+    let cancelled = false;
+    let cleanupPlayback: (() => void) | null = null;
+
+    const startTestVideo = () => {
+      if (cancelled) return;
+      cleanupPlayback = seekAndAutoplayVideo(video, questionTimestamp.start);
     };
 
     if (video.readyState >= 1) {
-      setTestVideoSegment();
+      startTestVideo();
     } else {
-      video.addEventListener("loadedmetadata", setTestVideoSegment, {
-        once: true,
-      });
+      video.addEventListener("loadedmetadata", startTestVideo, { once: true });
     }
 
     return () => {
-      video.removeEventListener("loadedmetadata", setTestVideoSegment);
+      cancelled = true;
+      video.removeEventListener("loadedmetadata", startTestVideo);
+      cleanupPlayback?.();
     };
   }, [isQuickTest, testIndex, questions]);
 
   useEffect(() => {
     if (isQuickTest) return;
-
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-
     chipRefs.current[currentIndex]?.scrollIntoView({
       behavior: reduceMotion ? "auto" : "smooth",
       inline: "nearest",
@@ -595,15 +645,12 @@ export default function NumbersTutorialPart2() {
 
   const getTestTimestamp = () => {
     const question = questions[testIndex];
-    return (
-      (question && NUMBER_TIMESTAMPS[question.number]) ?? { start: 0, end: 5 }
-    );
+    return question ? NUMBER_TIMESTAMPS[question.number] : { start: 0, end: 5 };
   };
 
   const handleVideoTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
-
     if (timestamp.end > timestamp.start && video.currentTime >= timestamp.end) {
       video.pause();
     }
@@ -612,9 +659,7 @@ export default function NumbersTutorialPart2() {
   const handleTestVideoTimeUpdate = () => {
     const video = testVideoRef.current;
     if (!video || questions.length === 0) return;
-
     const questionTimestamp = getTestTimestamp();
-
     if (
       questionTimestamp.end > questionTimestamp.start &&
       video.currentTime >= questionTimestamp.end
@@ -626,7 +671,6 @@ export default function NumbersTutorialPart2() {
   const handleVideoPlay = () => {
     const video = videoRef.current;
     if (!video) return;
-
     if (
       video.currentTime >= timestamp.end - 0.1 ||
       video.currentTime < timestamp.start
@@ -638,9 +682,7 @@ export default function NumbersTutorialPart2() {
   const handleTestVideoPlay = () => {
     const video = testVideoRef.current;
     if (!video || questions.length === 0) return;
-
     const questionTimestamp = getTestTimestamp();
-
     if (
       video.currentTime >= questionTimestamp.end - 0.1 ||
       video.currentTime < questionTimestamp.start
@@ -652,7 +694,6 @@ export default function NumbersTutorialPart2() {
   const handleReplay = () => {
     const video = videoRef.current;
     if (!video) return;
-
     video.currentTime = timestamp.start;
     video.play().catch(() => {});
   };
@@ -660,14 +701,12 @@ export default function NumbersTutorialPart2() {
   const handleTestReplay = () => {
     const video = testVideoRef.current;
     if (!video || questions.length === 0) return;
-
     video.currentTime = getTestTimestamp().start;
     video.play().catch(() => {});
   };
 
   const handleNumberChange = async (index: number) => {
     if (index < 0 || index >= NUMBERS.length) return;
-
     if (currentIndex <= CHECKPOINTS[1].end && index > CHECKPOINTS[1].end) {
       return;
     }
@@ -676,7 +715,7 @@ export default function NumbersTutorialPart2() {
       await saveProgress(index, testIndex, answers, false);
       setCurrentIndex(index);
     } catch {
-      // Keep current position if saving failed
+      // Keep current position if saving failed.
     }
   };
 
@@ -685,7 +724,6 @@ export default function NumbersTutorialPart2() {
 
     if (isCheckpointEnd) {
       const checkpointNumber = getCheckpointNumber(currentIndex);
-
       try {
         await openQuickTest(checkpointNumber);
       } catch (error) {
@@ -695,17 +733,15 @@ export default function NumbersTutorialPart2() {
         );
         setProgressError("startTest");
       }
-
       return;
     }
 
     const nextIndex = currentIndex + 1;
-
     try {
       await saveProgress(nextIndex, testIndex, answers, false);
       setCurrentIndex(nextIndex);
     } catch {
-      // Do not advance if saving failed
+      // Do not advance if saving failed.
     }
   };
 
@@ -721,7 +757,6 @@ export default function NumbersTutorialPart2() {
     }
 
     const currentQuestion = questions[testIndex];
-
     if (!currentQuestion.options.includes(option)) return;
 
     const updatedAnswers = [...answers];
@@ -734,14 +769,14 @@ export default function NumbersTutorialPart2() {
         .eq("id", attemptId)
         .eq("user_id", user.id)
         .eq("part_key", PART_KEY);
-
       if (error) throw error;
 
       await saveProgress(currentIndex, testIndex, updatedAnswers, true);
-
+      const answerIsCorrect = option === currentQuestion.answer;
       setAnswers(updatedAnswers);
       setSelectedAnswer(option);
-      setIsCorrect(option === currentQuestion.answer);
+      setIsCorrect(answerIsCorrect);
+      playAlphabetSound(answerIsCorrect ? "correct" : "incorrect");
     } catch (error) {
       console.error("Unable to save Quick Test answer:", error);
       setProgressError("saveAnswer");
@@ -772,12 +807,9 @@ export default function NumbersTutorialPart2() {
 
     if (testIndex < questions.length - 1) {
       const nextTestIndex = testIndex + 1;
-
       try {
         await saveProgress(currentIndex, nextTestIndex, answers, true);
-
         setTestIndex(nextTestIndex);
-
         const nextAnswer = answers[nextTestIndex] ?? null;
         setSelectedAnswer(nextAnswer);
         setIsCorrect(
@@ -789,7 +821,6 @@ export default function NumbersTutorialPart2() {
         console.error("Unable to move to the next question:", error);
         setProgressError("saveQuestion");
       }
-
       return;
     }
 
@@ -798,7 +829,6 @@ export default function NumbersTutorialPart2() {
         answer === questions[index].answer ? totalScore + 1 : totalScore,
       0
     );
-
     const completedAt = new Date().toISOString();
     const checkpointNumber =
       attemptCheckpoint ?? getCheckpointNumber(currentIndex);
@@ -816,7 +846,6 @@ export default function NumbersTutorialPart2() {
         .eq("id", attemptId)
         .eq("user_id", user.id)
         .eq("part_key", PART_KEY);
-
       if (attemptError) throw attemptError;
 
       if (checkpointNumber === 1) {
@@ -826,7 +855,6 @@ export default function NumbersTutorialPart2() {
           emptyAnswers(),
           false
         );
-
         setCurrentIndex(CHECKPOINTS[1].nextIndex);
         resetQuickTestState();
       } else {
@@ -837,7 +865,6 @@ export default function NumbersTutorialPart2() {
           false,
           { score, completedAt }
         );
-
         resetQuickTestState();
         navigate("/numbers");
       }
@@ -849,15 +876,13 @@ export default function NumbersTutorialPart2() {
 
   const handleQuickTestBack = async () => {
     if (progressSaving) return;
-
     try {
       await saveProgress(currentIndex, testIndex, answers, false);
-
       setIsQuickTest(false);
       setSelectedAnswer(null);
       setIsCorrect(null);
     } catch {
-      // Keep learner in test if saving failed
+      // Keep learner in test if saving failed.
     }
   };
 
@@ -900,7 +925,6 @@ export default function NumbersTutorialPart2() {
       const currentQuestion = questions[testIndex];
       const checkpointNumber =
         attemptCheckpoint ?? getCheckpointNumber(currentIndex);
-
       return (
         <div className="relative w-full min-h-175">
           {/* SUB-HEADER: back button, title, and quick controls */}
@@ -979,7 +1003,6 @@ export default function NumbersTutorialPart2() {
                   ? `Tanong ${testIndex + 1} ng ${QUICK_TEST_LENGTH}`
                   : `Question ${testIndex + 1} of ${QUICK_TEST_LENGTH}`}
               </p>
-
               <div
                 className="h-3 w-full overflow-hidden rounded-full bg-white/80"
                 aria-hidden="true"
@@ -996,8 +1019,9 @@ export default function NumbersTutorialPart2() {
             <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
               <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
                 <video
+                  key={currentQuestion.number}
                   ref={testVideoRef}
-                  src="/videos/FSLnumbers.mp4"
+                  src={getNumberVideoUrl(currentQuestion.number)}
                   controls
                   playsInline
                   preload="metadata"
@@ -1025,7 +1049,6 @@ export default function NumbersTutorialPart2() {
                   {currentQuestion.options.map((option) => {
                     let buttonStyle =
                       "border-[#B8DDF6] bg-white text-[#426A91] hover:bg-slate-50";
-
                     if (selectedAnswer === option) {
                       buttonStyle = isCorrect
                         ? "border-emerald-500 bg-emerald-100 text-emerald-700"
@@ -1096,7 +1119,6 @@ export default function NumbersTutorialPart2() {
                       : checkpointNumber === 1
                         ? "Continue to 16–20"
                         : "Finish"}
-
                   <ArrowRight size={20} strokeWidth={3} />
                 </button>
               </div>
@@ -1185,7 +1207,6 @@ export default function NumbersTutorialPart2() {
                 ? `Numero ${currentNumber} (${currentIndex + 1} ng ${total})`
                 : `Number ${currentNumber} (${currentIndex + 1} of ${total})`}
             </p>
-
             <div
               className="h-3 w-full overflow-hidden rounded-full bg-white/80"
               aria-hidden="true"
@@ -1232,12 +1253,13 @@ export default function NumbersTutorialPart2() {
             })}
           </div>
 
-          {/* TUTORIAL CARD */}
+          {/* TUTORIAL CARD: one video file per number */}
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
               <video
+                key={currentNumber}
                 ref={videoRef}
-                src="/videos/FSLnumbers.mp4"
+                src={getNumberVideoUrl(currentNumber)}
                 controls
                 playsInline
                 preload="metadata"
@@ -1317,9 +1339,7 @@ export default function NumbersTutorialPart2() {
       <div className="pointer-events-none absolute -bottom-16 right-[-5%] h-40 w-80 rounded-full bg-white/60 blur-xl" />
 
       {isMobileView ? (
-        <div className="relative z-10 w-full">
-          {renderContent(false)}
-        </div>
+        <div className="relative z-10 w-full">{renderContent(false)}</div>
       ) : (
         <div
           ref={stageOuterRef}

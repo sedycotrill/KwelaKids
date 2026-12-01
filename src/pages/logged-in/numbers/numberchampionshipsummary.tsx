@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useLayoutEffect } from "react";
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -54,6 +54,203 @@ const PASSING_PERCENTAGE = 75;
 
 const PAGE_DESIGN_WIDTH = 1366;
 const MOBILE_MAX_WIDTH = 1023;
+const VIDEO_END_BUFFER = 0.05;
+
+// Numbers 1-10 use still images. Numbers 11-20 use individual video clips.
+// Timestamps are relative to the beginning of each individual MP4 file.
+const NUMBER_TIMESTAMPS: Record<string, { start: number; end: number }> = {
+  "11": { start: 2, end: 4 },
+  "12": { start: 2, end: 4 },
+  "13": { start: 2, end: 4 },
+  "14": { start: 4, end: 5 },
+  "15": { start: 2, end: 4 },
+  "16": { start: 2, end: 4 },
+  "17": { start: 2, end: 4 },
+  "18": { start: 2, end: 4 },
+  "19": { start: 2.5, end: 5 },
+  "20": { start: 2.5, end: 4 },
+};
+
+const isImageNumber = (number: string) => {
+  const value = Number(number);
+  return Number.isInteger(value) && value >= 1 && value <= 10;
+};
+
+// Keep only one review clip playing at a time when several incorrect answers
+// contain videos and more than one panel is visible in the viewport.
+let activeNumberReviewVideo: HTMLVideoElement | null = null;
+
+function NumberReviewVideo({ number }: { number: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hasAutoplayAttemptedRef = useRef(false);
+  const isVisibleRef = useRef(false);
+  const timestamp = NUMBER_TIMESTAMPS[number];
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !timestamp) return;
+
+    let cancelled = false;
+
+    const attemptAutoplay = async () => {
+      if (
+        cancelled ||
+        !isVisibleRef.current ||
+        hasAutoplayAttemptedRef.current ||
+        video.readyState < 1
+      ) {
+        return;
+      }
+
+      hasAutoplayAttemptedRef.current = true;
+
+      if (activeNumberReviewVideo && activeNumberReviewVideo !== video) {
+        activeNumberReviewVideo.pause();
+      }
+      activeNumberReviewVideo = video;
+
+      try {
+        video.muted = false;
+        video.currentTime = timestamp.start;
+        await video.play();
+      } catch (autoplayError) {
+        // Browsers commonly block autoplay with sound. Retry muted so the
+        // clip can still start automatically; the native controls remain
+        // available for pausing, replaying, and unmuting it.
+        if (cancelled) return;
+
+        try {
+          video.muted = true;
+          video.currentTime = timestamp.start;
+          await video.play();
+        } catch (mutedAutoplayError) {
+          if (activeNumberReviewVideo === video) {
+            activeNumberReviewVideo = null;
+          }
+          console.warn(
+            `Unable to autoplay number ${number} review video:`,
+            mutedAutoplayError || autoplayError
+          );
+        }
+      }
+    };
+
+    const seekToSegmentStart = () => {
+      if (cancelled) return;
+
+      try {
+        if (
+          video.currentTime < timestamp.start ||
+          video.currentTime >= timestamp.end - VIDEO_END_BUFFER
+        ) {
+          video.currentTime = timestamp.start;
+        }
+      } catch (seekError) {
+        console.warn(`Unable to seek number ${number} review video:`, seekError);
+      }
+
+      void attemptAutoplay();
+    };
+
+    if (video.readyState >= 1) {
+      seekToSegmentStart();
+    } else {
+      video.addEventListener("loadedmetadata", seekToSegmentStart, {
+        once: true,
+      });
+    }
+
+    // Start playback only when this review panel is actually on screen.
+    // This avoids starting every incorrect-answer video at page load.
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              const isVisible =
+                Boolean(entry?.isIntersecting) &&
+                (entry?.intersectionRatio ?? 0) >= 0.55;
+
+              isVisibleRef.current = isVisible;
+
+              if (isVisible) {
+                void attemptAutoplay();
+              } else {
+                video.pause();
+              }
+            },
+            { threshold: [0, 0.55] }
+          )
+        : null;
+
+    observer?.observe(video);
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      video.removeEventListener("loadedmetadata", seekToSegmentStart);
+      video.pause();
+
+      if (activeNumberReviewVideo === video) {
+        activeNumberReviewVideo = null;
+      }
+    };
+  }, [number, timestamp]);
+
+  const handleTimeUpdate = () => {
+    const video = videoRef.current;
+    if (!video || !timestamp) return;
+
+    const segmentEnd = timestamp.end - VIDEO_END_BUFFER;
+    if (video.currentTime >= segmentEnd) {
+      video.pause();
+      video.currentTime = Math.max(timestamp.start, segmentEnd);
+    }
+  };
+
+  const handlePlay = () => {
+    const video = videoRef.current;
+    if (!video || !timestamp) return;
+
+    if (activeNumberReviewVideo && activeNumberReviewVideo !== video) {
+      activeNumberReviewVideo.pause();
+    }
+    activeNumberReviewVideo = video;
+
+    if (
+      video.currentTime >= timestamp.end - VIDEO_END_BUFFER ||
+      video.currentTime < timestamp.start
+    ) {
+      video.currentTime = timestamp.start;
+    }
+  };
+
+  const handlePause = () => {
+    const video = videoRef.current;
+    if (video && activeNumberReviewVideo === video) {
+      activeNumberReviewVideo = null;
+    }
+  };
+
+  return (
+    <div className="mx-auto mb-4 sm:mb-5 w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-black shadow-sm">
+      <div className="aspect-video w-full">
+        <video
+          ref={videoRef}
+          src={`/numbers/${number}.mp4`}
+          controls
+          playsInline
+          preload="metadata"
+          onTimeUpdate={handleTimeUpdate}
+          onPlay={handlePlay}
+          onPause={handlePause}
+          aria-label={`FSL number ${number} sign language video`}
+          className="h-full w-full object-contain"
+        />
+      </div>
+    </div>
+  );
+}
 
 function detectMobileView() {
   if (typeof window === "undefined") return false;
@@ -254,9 +451,7 @@ export default function NumbersChampionshipSummary() {
           );
         }
 
-        const questionIds = new Set(
-          questions.map((question) => question.id)
-        );
+        const questionIds = new Set(questions.map((question) => question.id));
 
         if (questionIds.size !== TOTAL_QUESTIONS) {
           throw new Error(
@@ -266,9 +461,7 @@ export default function NumbersChampionshipSummary() {
           );
         }
 
-        const answerIds = new Set(
-          answers.map((answer) => answer.question_id)
-        );
+        const answerIds = new Set(answers.map((answer) => answer.question_id));
 
         if (answerIds.size !== TOTAL_QUESTIONS) {
           throw new Error(
@@ -400,9 +593,7 @@ export default function NumbersChampionshipSummary() {
       return;
     }
 
-    navigate(
-      `/numbercomplete?attempt=${encodeURIComponent(attemptId)}`
-    );
+    navigate(`/numbercomplete?attempt=${encodeURIComponent(attemptId)}`);
   };
 
   const handleTryAgain = () => {
@@ -436,9 +627,7 @@ export default function NumbersChampionshipSummary() {
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-[#164B9B] mb-3">
-            {isTagalog
-              ? "Hindi Makita ang Resulta"
-              : "Result Unavailable"}
+            {isTagalog ? "Hindi Makita ang Resulta" : "Result Unavailable"}
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 font-medium leading-relaxed mb-7">
@@ -453,9 +642,7 @@ export default function NumbersChampionshipSummary() {
             onClick={handleExit}
             className="w-full rounded-2xl border-b-4 border-sky-700 bg-sky-500 px-6 py-3.5 font-extrabold text-white transition hover:bg-sky-600 active:translate-y-0.5 active:border-b-2"
           >
-            {isTagalog
-              ? "Bumalik sa mga Numero"
-              : "Back to Numbers"}
+            {isTagalog ? "Bumalik sa mga Numero" : "Back to Numbers"}
           </button>
         </div>
       </div>
@@ -476,11 +663,7 @@ export default function NumbersChampionshipSummary() {
       >
         <ArrowLeft size={19} strokeWidth={2.5} />
 
-        <span>
-          {isTagalog
-            ? "Bumalik sa Resulta"
-            : "Back to Results"}
-        </span>
+        <span>{isTagalog ? "Bumalik sa Resulta" : "Back to Results"}</span>
       </button>
 
       {/* Summary header and score */}
@@ -507,9 +690,7 @@ export default function NumbersChampionshipSummary() {
         <div className="grid grid-cols-1 gap-3.5 sm:gap-4 p-4 sm:grid-cols-3 sm:p-8">
           <div className="rounded-2xl bg-sky-50 border border-sky-100 p-4 sm:p-5 text-center">
             <p className="text-xs font-black text-[#164B9B] uppercase tracking-wide">
-              {isTagalog
-                ? "Kabuuang Tanong"
-                : "Total Questions"}
+              {isTagalog ? "Kabuuang Tanong" : "Total Questions"}
             </p>
 
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-[#164B9B]">
@@ -519,9 +700,7 @@ export default function NumbersChampionshipSummary() {
 
           <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 sm:p-5 text-center">
             <p className="text-xs font-black text-emerald-700 uppercase tracking-wide">
-              {isTagalog
-                ? "Tamang Sagot"
-                : "Correct Answers"}
+              {isTagalog ? "Tamang Sagot" : "Correct Answers"}
             </p>
 
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-emerald-700">
@@ -531,9 +710,7 @@ export default function NumbersChampionshipSummary() {
 
           <div className="rounded-2xl bg-rose-50 border border-rose-100 p-4 sm:p-5 text-center">
             <p className="text-xs font-black text-rose-700 uppercase tracking-wide">
-              {isTagalog
-                ? "Maling Sagot"
-                : "Incorrect Answers"}
+              {isTagalog ? "Maling Sagot" : "Incorrect Answers"}
             </p>
 
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-rose-700">
@@ -545,9 +722,7 @@ export default function NumbersChampionshipSummary() {
         {/* Percentage and progress */}
         <div className="px-4 pb-6 sm:px-8 sm:pb-7">
           <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-500">
-            <span>
-              {isTagalog ? "Iyong Iskor" : "Your Score"}
-            </span>
+            <span>{isTagalog ? "Iyong Iskor" : "Your Score"}</span>
 
             <span>
               {attempt.score}/{attempt.total_questions} ({percentage}%)
@@ -557,9 +732,7 @@ export default function NumbersChampionshipSummary() {
           <div className="h-3 overflow-hidden rounded-full bg-slate-100">
             <div
               className={`h-full rounded-full transition-all ${
-                passed
-                  ? "bg-emerald-500"
-                  : "bg-rose-500"
+                passed ? "bg-emerald-500" : "bg-rose-500"
               }`}
               style={{
                 width: `${Math.min(100, Math.max(0, percentage))}%`,
@@ -575,11 +748,7 @@ export default function NumbersChampionshipSummary() {
                   : "bg-rose-100 text-rose-700"
               }`}
             >
-              {passed ? (
-                <Trophy size={15} />
-              ) : (
-                <RotateCcw size={15} />
-              )}
+              {passed ? <Trophy size={15} /> : <RotateCcw size={15} />}
 
               {passed
                 ? isTagalog
@@ -607,9 +776,7 @@ export default function NumbersChampionshipSummary() {
           </div>
 
           <h2 className="text-xl sm:text-2xl font-black text-[#164B9B]">
-            {isTagalog
-              ? "Perpektong Iskor!"
-              : "Perfect Score!"}
+            {isTagalog ? "Perpektong Iskor!" : "Perfect Score!"}
           </h2>
 
           <p className="mx-auto mt-2 max-w-md text-xs sm:text-base text-slate-600 font-medium">
@@ -627,9 +794,7 @@ export default function NumbersChampionshipSummary() {
 
             <div className="min-w-0">
               <h2 className="text-lg sm:text-xl font-black text-[#164B9B]">
-                {isTagalog
-                  ? "Mga Sagot na Mali"
-                  : "Incorrect Answers"}
+                {isTagalog ? "Mga Sagot na Mali" : "Incorrect Answers"}
               </h2>
 
               <p className="text-xs sm:text-sm font-medium text-slate-600">
@@ -641,76 +806,83 @@ export default function NumbersChampionshipSummary() {
           </div>
 
           <div className="space-y-4">
-            {incorrectAnswers.map((item) => (
-              <article
-                key={item.question.id}
-                className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
-              >
-                {/* Question number */}
-                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
-                  <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
-                    {isTagalog ? "Tanong" : "Question"}{" "}
-                    {item.questionNumber}
-                  </span>
+            {incorrectAnswers.map((item) => {
+              const number = item.question.letter.trim();
+              const showImage = isImageNumber(number);
 
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-700">
-                    <XCircle size={13} />
+              return (
+                <article
+                  key={item.question.id}
+                  className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
+                >
+                  {/* Question number */}
+                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
+                    <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
+                      {isTagalog ? "Tanong" : "Question"} {item.questionNumber}
+                    </span>
 
-                    {isTagalog ? "Mali" : "Incorrect"}
-                  </span>
-                </div>
-
-                <div className="p-4 sm:p-6">
-                  {/* Question text */}
-                  <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
-                    {isTagalog
-                      ? item.question.question_tl
-                      : item.question.question_en}
-                  </p>
-
-                  {/* Number / Letter representation */}
-                  <div className="mb-4 sm:mb-5 flex justify-center">
-                    <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-sky-50 border border-sky-100 text-2xl sm:text-3xl font-black text-[#164B9B]">
-                      {item.question.letter}
-                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-700">
+                      <XCircle size={13} />
+                      {isTagalog ? "Mali" : "Incorrect"}
+                    </span>
                   </div>
 
-                  {/* Answer comparison */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {/* User's answer */}
-                    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4">
-                      <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-rose-700 uppercase tracking-wide">
-                        <XCircle size={15} />
+                  <div className="p-4 sm:p-6">
+                    {/* Question text */}
+                    <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
+                      {isTagalog
+                        ? item.question.question_tl
+                        : item.question.question_en}
+                    </p>
 
-                        {isTagalog
-                          ? "Iyong Sagot"
-                          : "Your Answer"}
+                    {/* Number media: images for 1-10, individual videos for 11-20 */}
+                    {showImage ? (
+                      <div className="mx-auto mb-4 sm:mb-5 flex aspect-video w-full max-w-2xl items-center justify-center overflow-hidden rounded-2xl border border-sky-100 bg-sky-50 p-3 shadow-sm">
+                        <img
+                          src={`/numbers/${number}.jpg`}
+                          alt={`FSL number ${number} sign language`} 
+                          loading="lazy"
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                    ) : NUMBER_TIMESTAMPS[number] ? (
+                      <NumberReviewVideo number={number} />
+                    ) : (
+                      <div className="mx-auto mb-4 sm:mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-sky-50 border border-sky-100 text-3xl font-black text-[#164B9B]">
+                        {number}
+                      </div>
+                    )}
+
+                    {/* Answer comparison */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {/* User's answer */}
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4">
+                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-rose-700 uppercase tracking-wide">
+                          <XCircle size={15} />
+                          {isTagalog ? "Iyong Sagot" : "Your Answer"}
+                        </div>
+
+                        <p className="text-xl sm:text-2xl font-black text-rose-700 wrap-break-word">
+                          {item.answer.selected_answer}
+                        </p>
                       </div>
 
-                      <p className="text-xl sm:text-2xl font-black text-rose-700 wrap-break-word">
-                        {item.answer.selected_answer}
-                      </p>
-                    </div>
+                      {/* Correct answer */}
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
+                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-emerald-700 uppercase tracking-wide">
+                          <CheckCircle2 size={15} />
+                          {isTagalog ? "Tamang Sagot" : "Correct Answer"}
+                        </div>
 
-                    {/* Correct answer */}
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
-                      <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-emerald-700 uppercase tracking-wide">
-                        <CheckCircle2 size={15} />
-
-                        {isTagalog
-                          ? "Tamang Sagot"
-                          : "Correct Answer"}
+                        <p className="text-xl sm:text-2xl font-black text-emerald-700 wrap-break-word">
+                          {item.answer.correct_answer || item.question.answer}
+                        </p>
                       </div>
-
-                      <p className="text-xl sm:text-2xl font-black text-emerald-700 wrap-break-word">
-                        {item.answer.correct_answer ||
-                          item.question.answer}
-                      </p>
                     </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
@@ -723,10 +895,7 @@ export default function NumbersChampionshipSummary() {
           className="flex h-13 sm:h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-b-4 border-[#B8DDF6] bg-white px-6 text-sm sm:text-base font-black text-[#36A9F4] shadow-sm transition hover:bg-slate-50 active:translate-y-0.5 active:border-b-2"
         >
           <ArrowLeft size={19} strokeWidth={2.5} />
-
-          {isTagalog
-            ? "Bumalik sa Resulta"
-            : "Back to Results"}
+          {isTagalog ? "Bumalik sa Resulta" : "Back to Results"}
         </button>
 
         <button
@@ -735,10 +904,7 @@ export default function NumbersChampionshipSummary() {
           className="flex h-13 sm:h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-b-4 border-sky-700 bg-sky-500 px-6 text-sm sm:text-base font-black text-white shadow-sm transition hover:bg-sky-600 active:translate-y-0.5 active:border-b-2"
         >
           <RotateCcw size={19} strokeWidth={2.5} />
-
-          {isTagalog
-            ? "Subukan Muli"
-            : "Try Again"}
+          {isTagalog ? "Subukan Muli" : "Try Again"}
         </button>
 
         <button
@@ -747,10 +913,7 @@ export default function NumbersChampionshipSummary() {
           className="flex h-13 sm:h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-b-4 border-slate-300 bg-slate-100 px-6 text-sm sm:text-base font-black text-slate-700 transition hover:bg-slate-200 active:translate-y-0.5 active:border-b-2"
         >
           <LogOut size={19} strokeWidth={2.5} />
-
-          {isTagalog
-            ? "Lumabas"
-            : "Exit"}
+          {isTagalog ? "Lumabas" : "Exit"}
         </button>
       </div>
     </div>
