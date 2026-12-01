@@ -14,9 +14,11 @@ import { useLanguage } from "../../../context/LanguageContext";
 import { useAudio } from "../../../context/AudioContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 const PART_KEY = "part_1";
 
+// Keep this order unchanged: it controls the lesson, progress, and checkpoint sequence.
 const GREETINGS_PART_1 = [
   "Greeting",
   "Hi",
@@ -34,22 +36,40 @@ const GREETINGS_PART_1 = [
   "Thank You",
 ];
 
-// Greeting video timestamps in seconds.
+// Each greeting has its own video in public/greetings/.
+const GREETING_VIDEO_FILES: Record<string, string> = {
+  "Greeting": "greeting.mp4",
+  "Hi": "hi.mp4",
+  "Hello": "hello.mp4",
+  "Good Morning": "goodmorning.mp4",
+  "Good Noon": "goodnoon.mp4",
+  "Good Afternoon": "goodafternoon.mp4",
+  "Good Evening": "goodevening.mp4",
+  "Good Night": "goodnight.mp4",
+  "See You Soon": "seeyousoon.mp4",
+  "See You Later": "seeyoulater.mp4",
+  "See You Tomorrow": "seeyoutommorrow.mp4",
+  "See You Next Week": "seeyounextweek.mp4",
+  "Please": "please.mp4",
+  "Thank You": "thankyou.mp4",
+};
+
+// Clip boundaries in seconds, matching the individual videos in public/greetings/.
 const GREETING_TIMESTAMPS: Record<string, { start: number; end: number }> = {
-  "Greeting": { start: 1, end: 9 },
-  "Hi": { start: 10, end: 18 },
-  "Hello": { start: 19, end: 25 },
-  "Good Morning": { start: 26, end: 37 },
-  "Good Noon": { start: 39, end: 53 },
-  "Good Afternoon": { start: 54, end: 66 },
-  "Good Evening": { start: 67, end: 82 },
-  "Good Night": { start: 83, end: 97 },
-  "See You Soon": { start: 98, end: 110 },
-  "See You Later": { start: 111, end: 123 },
-  "See You Tomorrow": { start: 124, end: 137 },
-  "See You Next Week": { start: 138, end: 152 },
-  "Please": { start: 153, end: 160 },
-  "Thank You": { start: 161, end: 171 },
+  "Greeting": { start: 0, end: 2 },
+  "Hi": { start: 1, end: 3 },
+  "Hello": { start: 0.5, end: 3 },
+  "Good Morning": { start: 0.531, end: 4 },
+  "Good Noon": { start: 0.8, end: 5 },
+  "Good Afternoon": { start: 0.891, end: 5 },
+  "Good Evening": { start: 0.78, end: 4 },
+  "Good Night": { start: 0.4, end: 4 },
+  "See You Soon": { start: 0.69, end: 4 },
+  "See You Later": { start: 0.9, end: 5 },
+  "See You Tomorrow": { start: 1, end: 4 },
+  "See You Next Week": { start: 0.7, end: 5.999 },
+  "Please": { start: 0.7, end: 3 },
+  "Thank You": { start: 1, end: 3 },
 };
 
 // English descriptions
@@ -90,6 +110,7 @@ const DESCRIPTIONS_TL: Record<string, string> = {
 
 const CHECKPOINT_AFTER_INDEX = 6; // Checkpoint sa kalagitnaan ng Part 1
 const QUICK_TEST_LENGTH = 3;
+const VIDEO_END_BUFFER = 0.05;
 
 type QuickTestQuestion = {
   questionEn: string;
@@ -140,6 +161,21 @@ const createQuickTestQuestions = (
       options: shuffleWithSeed([item, ...distractors], random),
     };
   });
+};
+
+const playVideoWithAutoplayFallback = (video: HTMLVideoElement) => {
+  // Try normal playback first. If the browser blocks audible autoplay,
+  // retry muted so the lesson still starts without a manual play click.
+  video.muted = false;
+  const playRequest = video.play();
+  if (playRequest && typeof playRequest.catch === "function") {
+    playRequest.catch(() => {
+      video.muted = true;
+      video.play().catch(() => {
+        // Playback may still be blocked by the browser or unavailable media.
+      });
+    });
+  }
 };
 
 const chunkyButton =
@@ -198,6 +234,7 @@ export default function GreetingsTutorialPart1() {
         );
 
   const timestamp = GREETING_TIMESTAMPS[currentGreeting] || { start: 0, end: 5 };
+  const greetingVideoSrc = `/greetings/${GREETING_VIDEO_FILES[currentGreeting]}`;
   const description = isTagalog
     ? DESCRIPTIONS_TL[currentGreeting]
     : DESCRIPTIONS_EN[currentGreeting];
@@ -526,49 +563,73 @@ export default function GreetingsTutorialPart1() {
     navigate("/greetings");
   };
 
+  // Autoplay the selected lesson clip after its metadata is ready and seek to its segment.
   useEffect(() => {
     const video = videoRef.current;
     if (!video || isQuickTest) return;
 
-    const setVideoSegment = () => {
+    let cancelled = false;
+    const startLessonVideo = () => {
+      if (cancelled) return;
       video.pause();
       video.currentTime = timestamp.start;
+      playVideoWithAutoplayFallback(video);
     };
 
     if (video.readyState >= 1) {
-      setVideoSegment();
+      startLessonVideo();
     } else {
-      video.addEventListener("loadedmetadata", setVideoSegment, { once: true });
+      video.addEventListener("loadedmetadata", startLessonVideo, { once: true });
     }
-    return () => {
-      video.removeEventListener("loadedmetadata", setVideoSegment);
-    };
-  }, [currentGreeting, timestamp.start, isQuickTest]);
 
+    return () => {
+      cancelled = true;
+      video.pause();
+      video.removeEventListener("loadedmetadata", startLessonVideo);
+    };
+  }, [greetingVideoSrc, timestamp.start, isQuickTest]);
+
+  const currentTestQuestion = QUICK_TEST_QUESTIONS[testIndex];
+  const testTimestamp =
+    GREETING_TIMESTAMPS[currentTestQuestion.greeting] || { start: 0, end: 5 };
+  const testVideoSrc = currentTestQuestion
+    ? `/greetings/${GREETING_VIDEO_FILES[currentTestQuestion.greeting]}`
+    : greetingVideoSrc;
+
+  // Autoplay the selected quiz clip whenever a new question is shown or the quiz is resumed.
   useEffect(() => {
     if (!isQuickTest) return;
     const video = testVideoRef.current;
     if (!video) return;
 
-    const currentQ = QUICK_TEST_QUESTIONS[testIndex];
-    const qTimestamp = GREETING_TIMESTAMPS[currentQ.greeting] || { start: 0, end: 5 };
-
-    const setTestVideoSegment = () => {
+    let cancelled = false;
+    const startTestVideo = () => {
+      if (cancelled) return;
       video.pause();
-      video.currentTime = qTimestamp.start;
+      video.currentTime = testTimestamp.start;
+      playVideoWithAutoplayFallback(video);
     };
 
     if (video.readyState >= 1) {
-      setTestVideoSegment();
+      startTestVideo();
     } else {
-      video.addEventListener("loadedmetadata", setTestVideoSegment, { once: true });
+      video.addEventListener("loadedmetadata", startTestVideo, { once: true });
     }
-  }, [isQuickTest, testIndex, QUICK_TEST_QUESTIONS]);
+
+    return () => {
+      cancelled = true;
+      video.pause();
+      video.removeEventListener("loadedmetadata", startTestVideo);
+    };
+  }, [isQuickTest, testIndex, testVideoSrc, testTimestamp.start]);
 
   const handleVideoTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
-    if (timestamp.end > timestamp.start && video.currentTime >= timestamp.end) {
+    if (
+      timestamp.end > timestamp.start &&
+      video.currentTime >= timestamp.end - VIDEO_END_BUFFER
+    ) {
       video.pause();
     }
   };
@@ -578,7 +639,10 @@ export default function GreetingsTutorialPart1() {
     if (!video) return;
     const currentQ = QUICK_TEST_QUESTIONS[testIndex];
     const qTimestamp = GREETING_TIMESTAMPS[currentQ.greeting] || { start: 0, end: 5 };
-    if (qTimestamp.end > qTimestamp.start && video.currentTime >= qTimestamp.end) {
+    if (
+      qTimestamp.end > qTimestamp.start &&
+      video.currentTime >= qTimestamp.end - VIDEO_END_BUFFER
+    ) {
       video.pause();
     }
   };
@@ -720,11 +784,12 @@ export default function GreetingsTutorialPart1() {
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
               <video
+                key={testVideoSrc}
                 ref={testVideoRef}
-                src="/videos/FSLgreetings.mp4"
+                src={testVideoSrc}
                 controls
                 playsInline
-                preload="metadata"
+                preload="auto"
                 onTimeUpdate={handleTestVideoTimeUpdate}
                 onPlay={handleTestVideoPlay}
                 className="h-full w-full object-contain"
@@ -765,11 +830,13 @@ export default function GreetingsTutorialPart1() {
                       type="button"
                       disabled={selectedAnswer !== null}
                       onClick={async () => {
+                        const answerIsCorrect = opt === currentQ.answer;
                         const updated = [...answers];
                         updated[testIndex] = opt;
                         setAnswers(updated);
                         setSelectedAnswer(opt);
-                        setIsCorrect(opt === currentQ.answer);
+                        setIsCorrect(answerIsCorrect);
+                        playAlphabetSound(answerIsCorrect ? "correct" : "incorrect");
                         await persistAttemptAnswers(updated);
                       }}
                       className={`flex min-h-14 items-center justify-center rounded-xl border-b-4 px-2.5 py-2 text-center text-xs sm:text-sm font-black leading-snug transition-all disabled:cursor-not-allowed ${btnStyle}`}
@@ -939,11 +1006,12 @@ export default function GreetingsTutorialPart1() {
         <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
           <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
             <video
+              key={greetingVideoSrc}
               ref={videoRef}
-              src="/videos/FSLgreetings.mp4"
+              src={greetingVideoSrc}
               controls
               playsInline
-              preload="metadata"
+              preload="auto"
               onTimeUpdate={handleVideoTimeUpdate}
               onPlay={handleVideoPlay}
               className="h-full w-full object-contain"

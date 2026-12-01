@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
@@ -13,6 +13,7 @@ import {
 import { useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 import transitionGirl from "../../../assets/transitiongurl.svg";
 import confetti from "../../../assets/confetti.svg";
@@ -23,7 +24,7 @@ type ChampionshipAttempt = {
   id: string;
   user_id: string;
   assessment_type: string;
-  part_key: string;
+  part_key: string | null;
   score: number;
   total_questions: number;
   status: "in_progress" | "completed";
@@ -31,7 +32,7 @@ type ChampionshipAttempt = {
   completed_at: string | null;
 };
 
-// Confetti na naka-cluster sa paligid ng girl at modal
+// Confetti clustered around the character and result card.
 const CONFETTI = [
   { pos: "left-[2%] top-[3%]", size: "w-7 sm:w-12 lg:w-16", delay: 0, rotate: 15 },
   { pos: "left-[12%] top-[1%]", size: "w-6 sm:w-10 lg:w-14", delay: 0.5, rotate: -20 },
@@ -50,7 +51,8 @@ const CONFETTI = [
 ];
 
 const PASSING_PERCENTAGE = 75;
-const TOTAL_QUESTIONS = 20; // Kabuuang bilang ng tanong sa championship
+const TOTAL_QUESTIONS = 27; // Combined greetings from Part 1 and Part 2.
+const COMPLETION_SOUND_STORAGE_PREFIX = "kwelakids_greetings_championship_complete";
 
 const GreetingsComplete = () => {
   const navigate = useNavigate();
@@ -65,6 +67,7 @@ const GreetingsComplete = () => {
   const [attempt, setAttempt] = useState<ChampionshipAttempt | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const completionSoundPlayedRef = useRef<string | null>(null);
 
   const userName =
     user?.user_metadata?.username ||
@@ -103,7 +106,7 @@ const GreetingsComplete = () => {
       setLoading(true);
       setError(null);
 
-      // Kumukuha mula sa greetings_assessment_attempts table
+      // Fetch only the authenticated user's completed Championship attempt.
       const { data, error: fetchError } = await supabase
         .from("greetings_assessment_attempts")
         .select(
@@ -145,12 +148,46 @@ const GreetingsComplete = () => {
       setLoading(false);
     };
 
-    loadAttempt();
+    void loadAttempt();
 
     return () => {
       isMounted = false;
     };
   }, [attemptId, user?.id, isTagalog]);
+
+  // Play the existing completion cue once for each user/attempt in this tab.
+  // The sessionStorage key also prevents a replay after refreshing or revisiting the result.
+  useEffect(() => {
+    if (!attempt?.id || !user?.id) return;
+
+    const soundAttemptKey = `${user.id}:${attempt.id}`;
+    if (completionSoundPlayedRef.current === soundAttemptKey) return;
+
+    const storageKey = `${COMPLETION_SOUND_STORAGE_PREFIX}:${encodeURIComponent(
+      user.id
+    )}:${encodeURIComponent(attempt.id)}`;
+
+    try {
+      if (window.sessionStorage.getItem(storageKey) === "played") {
+        completionSoundPlayedRef.current = soundAttemptKey;
+        return;
+      }
+
+      // Mark before playing so React Strict Mode or a rapid rerender cannot replay it.
+      window.sessionStorage.setItem(storageKey, "played");
+    } catch (storageError) {
+      // The in-memory ref still prevents duplicate playback if sessionStorage is unavailable.
+      console.warn("Unable to persist Greetings completion sound state:", storageError);
+    }
+
+    completionSoundPlayedRef.current = soundAttemptKey;
+
+    try {
+      playAlphabetSound("complete");
+    } catch (soundError) {
+      console.error("Unable to play Greetings Championship completion sound:", soundError);
+    }
+  }, [attempt?.id, user?.id]);
 
   const score = attempt?.score ?? 0;
   const totalQuestions = attempt?.total_questions ?? TOTAL_QUESTIONS;
@@ -229,7 +266,6 @@ const GreetingsComplete = () => {
 
   return (
     <main className="relative min-h-screen w-full overflow-x-clip bg-linear-to-b from-[#C9E9FC] via-[#E4F4FF] to-[#F5FAFF] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
-
       <style>
         {`
           @keyframes confettiDrift {
@@ -277,7 +313,6 @@ const GreetingsComplete = () => {
 
       {/* Main Container */}
       <div className="relative z-10 w-full max-w-7xl flex flex-col lg:flex-row items-center lg:items-end justify-center gap-0">
-
         {/* Confetti */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {CONFETTI.map((piece, i) => (
@@ -312,7 +347,6 @@ const GreetingsComplete = () => {
 
         {/* Result Card (Modal) */}
         <div className="relative bg-white rounded-3xl shadow-sm border border-[#B8DDF6] p-5 sm:p-9 text-center w-full max-w-2xl z-10">
-
           {/* Sparkles */}
           <div className="pointer-events-none absolute -top-6 -left-4 sm:-top-12 sm:-left-10 lg:-top-16 lg:-left-14 z-30">
             <img
@@ -436,7 +470,6 @@ const GreetingsComplete = () => {
 
           {/* Action buttons */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-
             <button
               type="button"
               onClick={handleTryAgain}
@@ -477,10 +510,8 @@ const GreetingsComplete = () => {
               <LogOut className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" strokeWidth={2.5} />
               <span>{isTagalog ? "LUMABAS" : "EXIT"}</span>
             </button>
-
           </div>
         </div>
-
       </div>
 
       <p className="text-center text-xs sm:text-sm text-[#164B9B] font-bold mt-6 relative z-10">

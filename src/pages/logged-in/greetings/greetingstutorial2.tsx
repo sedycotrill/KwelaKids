@@ -15,6 +15,7 @@ import { useLanguage } from "../../../context/LanguageContext";
 import { useAudio } from "../../../context/AudioContext";
 import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { playAlphabetSound } from "../../../lib/alphabetSoundEffects";
 
 const GREETINGS_PART_2 = [
   "Welcome",
@@ -34,6 +35,40 @@ const GREETINGS_PART_2 = [
 
 const PART_KEY = "part_2";
 const QUICK_TEST_LENGTH = 3;
+const VIDEO_END_BUFFER = 0.05;
+
+const GREETING_VIDEO_FILES: Record<string, string> = {
+  "Welcome": "welcome.mp4",
+  "What Is Your Name?": "whatisyourname.mp4",
+  "My Name Is": "mynameis.mp4",
+  "Nice to Meet You": "nicetomeetyou.mp4",
+  "How Are You?": "howareyou.mp4",
+  "I'm Fine": "imfine.mp4",
+  "Happy Birthday": "happybirthday.mp4",
+  "Happy Valentine": "valentine.mp4",
+  "Happy Anniversary": "happyanniversary.mp4",
+  "Happy Mother's Day": "happymotherday.mp4",
+  "Happy Father's Day": "happyfatherday.mp4",
+  "Merry Christmas": "merrychristmas.mp4",
+  "Happy New Year": "happynewyear.mp4",
+};
+
+// Clip boundaries in seconds for the individual videos in public/greetings/.
+const GREETING_TIMESTAMPS: Record<string, { start: number; end: number }> = {
+  "Welcome": { start: 0.8, end: 3 },
+  "What Is Your Name?": { start: 0.8, end: 5 },
+  "My Name Is": { start: 0.7, end: 4 },
+  "Nice to Meet You": { start: 1, end: 5 },
+  "How Are You?": { start: 0.45, end: 4 },
+  "I'm Fine": { start: 0.7, end: 3.6 },
+  "Happy Birthday": { start: 0.5, end: 5 },
+  "Happy Valentine": { start: 0.4, end: 4.435 },
+  "Happy Anniversary": { start: 0.7, end: 6 },
+  "Happy Mother's Day": { start: 0.75, end: 6.304 },
+  "Happy Father's Day": { start: 0.815, end: 6.807 },
+  "Merry Christmas": { start: 0.75, end: 5.558 },
+  "Happy New Year": { start: 0.35, end: 5.554 },
+};
 
 const PAGE_DESIGN_WIDTH = 1366;
 const MOBILE_MAX_WIDTH = 1023;
@@ -106,23 +141,6 @@ const CHECKPOINTS = {
   1: { start: 0, end: 5, nextIndex: 6, label: "Welcome - How Are You?" },
   2: { start: 6, end: 12, nextIndex: 12, label: "I'm Fine - Happy New Year" },
 } as const;
-
-// Greeting video timestamps in seconds for Part 2
-const GREETING_TIMESTAMPS: Record<string, { start: number; end: number }> = {
-  "Welcome": { start: 172, end: 184 },
-  "What Is Your Name?": { start: 185, end: 198 },
-  "My Name Is": { start: 199, end: 212 },
-  "Nice to Meet You": { start: 213, end: 224 },
-  "How Are You?": { start: 225, end: 233 },
-  "I'm Fine": { start: 234, end: 239 },
-  "Happy Birthday": { start: 240, end: 253 },
-  "Happy Valentine": { start: 254, end: 262 },
-  "Happy Anniversary": { start: 263, end: 274 },
-  "Happy Mother's Day": { start: 275, end: 291 },
-  "Happy Father's Day": { start: 292, end: 303 },
-  "Merry Christmas": { start: 304, end: 317 },
-  "Happy New Year": { start: 319, end: 329 },
-};
 
 const DESCRIPTIONS_EN: Record<string, string> = {
   "Welcome": "Start with one open hand near your mouth. Move it outward, then extend your other hand forward with its palm facing upward.",
@@ -202,7 +220,7 @@ const ERROR_MESSAGES: Record<ProgressErrorKey, { en: string; tl: string }> = {
   },
   completeTest: {
     en: "Unable to complete the Quick Test. Please try again.",
-    tl: "Hindi makumpleto ang pagsusulit. Pakisubukang muli.",
+    tl: "Hindi makumpleto ang Quick Test. Pakisubukang muli.",
   },
 };
 
@@ -246,6 +264,21 @@ const getCheckpointNumber = (index: number): CheckpointNumber =>
 
 const emptyAnswers = (): (string | null)[] =>
   Array(QUICK_TEST_LENGTH).fill(null);
+
+const playVideoWithAutoplayFallback = (video: HTMLVideoElement) => {
+  // Try normal playback first. If audible autoplay is blocked, retry muted.
+  video.muted = false;
+  const playRequest = video.play();
+
+  if (playRequest && typeof playRequest.catch === "function") {
+    playRequest.catch(() => {
+      video.muted = true;
+      video.play().catch(() => {
+        // Playback may still be blocked by the browser or unavailable media.
+      });
+    });
+  }
+};
 
 const chunkyButton =
   "flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border-b-4 px-2.5 text-sm font-extrabold " +
@@ -303,14 +336,22 @@ export default function GreetingsTutorialPart2() {
   const total = GREETINGS_PART_2.length;
   const currentGreeting = GREETINGS_PART_2[currentIndex];
   const timestamp = GREETING_TIMESTAMPS[currentGreeting] ?? { start: 0, end: 5 };
-  const isMusicActive = isPlaying && volume > 0;
-
+  const greetingVideoSrc = `/greetings/${GREETING_VIDEO_FILES[currentGreeting]}`;
   const description = isTagalog
     ? DESCRIPTIONS_TL[currentGreeting]
     : DESCRIPTIONS_EN[currentGreeting];
+  const isMusicActive = isPlaying && volume > 0;
 
   const isCheckpointEnd =
     currentIndex === CHECKPOINTS[1].end || currentIndex === CHECKPOINTS[2].end;
+
+  const currentTestQuestion = questions[testIndex];
+  const testTimestamp = currentTestQuestion
+    ? GREETING_TIMESTAMPS[currentTestQuestion.greeting] ?? { start: 0, end: 5 }
+    : timestamp;
+  const testVideoSrc = currentTestQuestion
+    ? `/greetings/${GREETING_VIDEO_FILES[currentTestQuestion.greeting]}`
+    : greetingVideoSrc;
 
   const errorText = progressError
     ? isTagalog
@@ -572,7 +613,7 @@ export default function GreetingsTutorialPart2() {
   }, [user, authLoading]);
 
   // --------------------------------------------------
-  // VIDEO SEGMENT EFFECTS
+  // VIDEO AUTOPLAY AND CLIP SEGMENT EFFECTS
   // --------------------------------------------------
 
   useEffect(() => {
@@ -581,23 +622,30 @@ export default function GreetingsTutorialPart2() {
     const video = videoRef.current;
     if (!video) return;
 
-    const setVideoSegment = () => {
+    let cancelled = false;
+
+    const startLessonVideo = () => {
+      if (cancelled) return;
+
       video.pause();
       video.currentTime = timestamp.start;
+      playVideoWithAutoplayFallback(video);
     };
 
     if (video.readyState >= 1) {
-      setVideoSegment();
+      startLessonVideo();
     } else {
-      video.addEventListener("loadedmetadata", setVideoSegment, {
+      video.addEventListener("loadedmetadata", startLessonVideo, {
         once: true,
       });
     }
 
     return () => {
-      video.removeEventListener("loadedmetadata", setVideoSegment);
+      cancelled = true;
+      video.pause();
+      video.removeEventListener("loadedmetadata", startLessonVideo);
     };
-  }, [currentGreeting, timestamp.start, timestamp.end, isQuickTest]);
+  }, [greetingVideoSrc, timestamp.start, isQuickTest]);
 
   useEffect(() => {
     if (!isQuickTest || questions.length === 0) return;
@@ -605,31 +653,30 @@ export default function GreetingsTutorialPart2() {
     const video = testVideoRef.current;
     if (!video) return;
 
-    const currentQuestion = questions[testIndex];
-    if (!currentQuestion) return;
+    let cancelled = false;
 
-    const questionTimestamp = GREETING_TIMESTAMPS[currentQuestion.greeting] ?? {
-      start: 0,
-      end: 5,
-    };
+    const startTestVideo = () => {
+      if (cancelled) return;
 
-    const setTestVideoSegment = () => {
       video.pause();
-      video.currentTime = questionTimestamp.start;
+      video.currentTime = testTimestamp.start;
+      playVideoWithAutoplayFallback(video);
     };
 
     if (video.readyState >= 1) {
-      setTestVideoSegment();
+      startTestVideo();
     } else {
-      video.addEventListener("loadedmetadata", setTestVideoSegment, {
+      video.addEventListener("loadedmetadata", startTestVideo, {
         once: true,
       });
     }
 
     return () => {
-      video.removeEventListener("loadedmetadata", setTestVideoSegment);
+      cancelled = true;
+      video.pause();
+      video.removeEventListener("loadedmetadata", startTestVideo);
     };
-  }, [isQuickTest, testIndex, questions]);
+  }, [isQuickTest, testIndex, testVideoSrc, testTimestamp.start, questions.length]);
 
   // --------------------------------------------------
   // GREETING PICKER AUTO-SCROLL
@@ -656,7 +703,10 @@ export default function GreetingsTutorialPart2() {
   const getTestTimestamp = () => {
     const question = questions[testIndex];
     return (
-      (question && GREETING_TIMESTAMPS[question.greeting]) ?? { start: 0, end: 5 }
+      (question && GREETING_TIMESTAMPS[question.greeting]) ?? {
+        start: 0,
+        end: 5,
+      }
     );
   };
 
@@ -664,7 +714,10 @@ export default function GreetingsTutorialPart2() {
     const video = videoRef.current;
     if (!video) return;
 
-    if (timestamp.end > timestamp.start && video.currentTime >= timestamp.end) {
+    if (
+      timestamp.end > timestamp.start &&
+      video.currentTime >= timestamp.end - VIDEO_END_BUFFER
+    ) {
       video.pause();
     }
   };
@@ -677,7 +730,7 @@ export default function GreetingsTutorialPart2() {
 
     if (
       questionTimestamp.end > questionTimestamp.start &&
-      video.currentTime >= questionTimestamp.end
+      video.currentTime >= questionTimestamp.end - VIDEO_END_BUFFER
     ) {
       video.pause();
     }
@@ -788,6 +841,7 @@ export default function GreetingsTutorialPart2() {
 
     if (!currentQuestion.options.includes(option)) return;
 
+    const answerIsCorrect = option === currentQuestion.answer;
     const updatedAnswers = [...answers];
     updatedAnswers[testIndex] = option;
 
@@ -805,7 +859,8 @@ export default function GreetingsTutorialPart2() {
 
       setAnswers(updatedAnswers);
       setSelectedAnswer(option);
-      setIsCorrect(option === currentQuestion.answer);
+      setIsCorrect(answerIsCorrect);
+      playAlphabetSound(answerIsCorrect ? "correct" : "incorrect");
     } catch (error) {
       console.error("Unable to save Quick Test answer:", error);
       setProgressError("saveAnswer");
@@ -1025,8 +1080,9 @@ export default function GreetingsTutorialPart2() {
             <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
               <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
                 <video
+                  key={testVideoSrc}
                   ref={testVideoRef}
-                  src="/videos/FSLgreetings.mp4"
+                  src={testVideoSrc}
                   controls
                   playsInline
                   preload="metadata"
@@ -1264,8 +1320,9 @@ export default function GreetingsTutorialPart2() {
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black">
               <video
+                key={greetingVideoSrc}
                 ref={videoRef}
-                src="/videos/FSLgreetings.mp4"
+                src={greetingVideoSrc}
                 controls
                 playsInline
                 preload="metadata"
