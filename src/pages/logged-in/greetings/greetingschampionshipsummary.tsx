@@ -61,7 +61,7 @@ const GREETING_VIDEO_FILES: Record<string, string> = {
   Hello: "hello.mp4",
   "Good Morning": "goodmorning.mp4",
   "Good Noon": "goodnoon.mp4",
-  "Good Afternoon": "goodafternoon.mp4",
+  "Good Afternoon": "goodafternoons.mp4",
   "Good Evening": "goodevening.mp4",
   "Good Night": "goodnight.mp4",
   "See You Soon": "seeyousoon.mp4",
@@ -126,15 +126,32 @@ type GreetingReviewVideoProps = {
   isTagalog: boolean;
 };
 
+// Keep only one review clip playing at a time, even when two cards are visible.
+let activeGreetingReviewVideo: HTMLVideoElement | null = null;
+
+function claimGreetingReviewVideo(video: HTMLVideoElement) {
+  if (activeGreetingReviewVideo && activeGreetingReviewVideo !== video) {
+    activeGreetingReviewVideo.pause();
+  }
+  activeGreetingReviewVideo = video;
+}
+
+function releaseGreetingReviewVideo(video: HTMLVideoElement) {
+  if (activeGreetingReviewVideo === video) {
+    activeGreetingReviewVideo = null;
+  }
+}
+
 /**
- * Review videos are intentionally user-started so several incorrect-answer
- * cards do not begin playing together. The player seeks to the greeting's
- * clip start and pauses at its clip end while keeping native controls enabled.
+ * Automatically plays a review clip when its card is prominently visible.
+ * Only one review clip can play at a time. Native controls remain available,
+ * and browsers that block audible autoplay get a muted playback fallback.
  */
 function GreetingReviewVideo({
   greeting,
   isTagalog,
 }: GreetingReviewVideoProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoError, setVideoError] = useState(false);
   const videoFile = GREETING_VIDEO_FILES[greeting];
@@ -144,32 +161,102 @@ function GreetingReviewVideo({
   const end = timestamp?.end ?? 5;
 
   useEffect(() => {
+    const panel = panelRef.current;
     const video = videoRef.current;
-    if (!video || !source) return;
+    if (!panel || !video || !source) return;
 
     let cancelled = false;
+    let isPanelVisible = false;
+    let metadataReady = video.readyState >= 1;
+
     setVideoError(false);
 
     const seekToClipStart = () => {
       if (cancelled) return;
+      metadataReady = true;
       video.pause();
       try {
         video.currentTime = start;
       } catch (error) {
         console.error(`Unable to seek ${greeting} review video:`, error);
       }
+
+      if (isPanelVisible) {
+        void startVisiblePlayback();
+      }
     };
 
-    if (video.readyState >= 1) {
+    const startVisiblePlayback = async () => {
+      if (cancelled || !isPanelVisible || !metadataReady) return;
+
+      claimGreetingReviewVideo(video);
+
+      try {
+        await video.play();
+      } catch (playError) {
+        if (cancelled || !isPanelVisible) return;
+
+        if (
+          playError instanceof DOMException &&
+          playError.name === "AbortError"
+        ) {
+          return;
+        }
+
+        // Audible autoplay may be blocked. Retry muted while retaining the
+        // native controls so the learner can unmute manually.
+        try {
+          video.muted = true;
+          await video.play();
+        } catch (mutedPlayError) {
+          if (!cancelled && isPanelVisible) {
+            console.warn(
+              `Autoplay was unavailable for ${greeting}; native controls remain enabled.`,
+              mutedPlayError ?? playError
+            );
+          }
+        }
+      }
+    };
+
+    const pauseWhenHidden = () => {
+      video.pause();
+      releaseGreetingReviewVideo(video);
+    };
+
+    if (metadataReady) {
       seekToClipStart();
     } else {
       video.addEventListener("loadedmetadata", seekToClipStart, { once: true });
     }
 
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const shouldPlay =
+            entry.isIntersecting && entry.intersectionRatio >= 0.55;
+
+          if (shouldPlay && !isPanelVisible) {
+            isPanelVisible = true;
+            void startVisiblePlayback();
+          } else if (!shouldPlay && isPanelVisible) {
+            isPanelVisible = false;
+            pauseWhenHidden();
+          }
+        }
+      },
+      { threshold: [0, 0.55, 1] }
+    );
+
+    observer.observe(panel);
+
     return () => {
       cancelled = true;
+      isPanelVisible = false;
+      observer.disconnect();
       video.removeEventListener("loadedmetadata", seekToClipStart);
       video.pause();
+      releaseGreetingReviewVideo(video);
     };
   }, [greeting, source, start]);
 
@@ -185,12 +272,15 @@ function GreetingReviewVideo({
     if (video.currentTime >= playbackEnd) {
       // Pause at the clip boundary without seeking/reloading the media.
       video.pause();
+      releaseGreetingReviewVideo(video);
     }
   };
 
   const handlePlay = () => {
     const video = videoRef.current;
     if (!video) return;
+
+    claimGreetingReviewVideo(video);
 
     const clipEnd = Number.isFinite(video.duration)
       ? Math.min(end, video.duration)
@@ -201,6 +291,13 @@ function GreetingReviewVideo({
       video.currentTime < start
     ) {
       video.currentTime = start;
+    }
+  };
+
+  const handlePause = () => {
+    const video = videoRef.current;
+    if (video && video.ended) {
+      releaseGreetingReviewVideo(video);
     }
   };
 
@@ -215,7 +312,10 @@ function GreetingReviewVideo({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
+    <div
+      ref={panelRef}
+      className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950"
+    >
       {videoError ? (
         <div className="flex aspect-video items-center justify-center bg-slate-900 px-4 text-center text-sm font-semibold text-white">
           {isTagalog
@@ -229,12 +329,9 @@ function GreetingReviewVideo({
           controls
           playsInline
           preload="metadata"
-          onLoadedMetadata={() => {
-            const video = videoRef.current;
-            if (video) video.currentTime = start;
-          }}
           onTimeUpdate={handleTimeUpdate}
           onPlay={handlePlay}
+          onPause={handlePause}
           onError={() => setVideoError(true)}
           aria-label={`${greeting} FSL sign video`}
           className="aspect-video h-full max-h-[520px] w-full bg-black object-contain"
