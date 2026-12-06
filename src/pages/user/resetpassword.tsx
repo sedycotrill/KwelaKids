@@ -166,27 +166,91 @@ export default function ResetPassword() {
     };
 
     return (
-        <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#F7FAFE]">
+        <main className="relative flex min-h-[100svh] w-full items-center justify-center overflow-x-hidden bg-[#F7FAFE] lg:min-h-screen">
 
-            {/* Background */}
+            {/* Background Illustration */}
             <img
                 src={background}
                 alt=""
                 aria-hidden="true"
-                className="absolute inset-0 h-full w-full object-cover"
+                className="
+                    pointer-events-none
+                    absolute inset-0 z-0
+                    h-full w-full
+                    select-none
+                    object-cover object-center
+                    lg:object-left
+                "
             />
 
-            {/* Character Illustration */}
+            {/* Character Illustration - Above the Card */}
             <img
                 src={person}
-                alt="KwelaKids character"
-                className="absolute bottom-0 z-0 h-[115%] w-[500%] translate-x-[-100px] translate-y-[20px] object-fill object-bottom"
+                alt=""
+                aria-hidden="true"
+                className="
+                    pointer-events-none
+                    absolute top-0 left-0 z-10
+                    h-auto w-[145vw] max-w-none
+                    select-none
+                    object-contain object-left-top
+
+                    sm:left-[15vw]
+                    sm:w-[100vw]
+
+                    md:left-[24vw]
+                    md:w-[75vw]
+
+                    lg:top-auto
+                    lg:bottom-0
+                    lg:left-auto
+                    lg:h-[115%]
+                    lg:w-[500%]
+                    lg:translate-x-[-100px]
+                    lg:translate-y-[20px]
+                    lg:object-fill
+                    lg:object-bottom
+                "
             />
 
             {/* Reset Password Card */}
-            <section className="relative z-10 ml-auto mr-[9%] left-[-30px] flex min-h-screen w-full max-w-[480px] items-center justify-center px-4 sm:px-0">
-                <div className="flex min-h-[255px] w-full flex-col justify-center rounded-[18px] border border-[#A5A5A5] bg-white px-8 py-8 shadow-[0_3px_12px_rgba(0,0,0,0.08)] sm:px-10">
+            <section
+                className="
+                    relative z-20
+                    mx-auto flex
+                    min-h-[100svh]
+                    w-full max-w-[480px]
+                    items-center justify-center
+                    px-4 py-8
+                    pt-[65vw]
 
+                    sm:px-6
+                    sm:pt-[46vw]
+
+                    md:pt-[35vw]
+
+                    lg:ml-auto
+                    lg:mr-[9%]
+                    lg:left-[-30px]
+                    lg:min-h-screen
+                    lg:px-0
+                    lg:py-0
+                    lg:pt-0
+                "
+            >
+                <div
+                    className="
+                        flex min-h-[255px] w-full
+                        flex-col justify-center
+                        rounded-[18px]
+                        border border-[#A5A5A5]
+                        bg-white
+                        px-5 py-7
+                        shadow-[0_3px_12px_rgba(0,0,0,0.08)]
+
+                        sm:px-10 sm:py-8
+                    "
+                >
                     {isCheckingSession ? (
                         <div className="py-8 text-center">
                             <p className="text-sm text-slate-600">
@@ -195,11 +259,11 @@ export default function ResetPassword() {
                         </div>
                     ) : !hasRecoverySession ? (
                         <div className="text-center">
-                            <h1 className="text-[28px] font-extrabold text-black">
+                            <h1 className="text-2xl font-extrabold text-black sm:text-[28px]">
                                 Reset Link Invalid
                             </h1>
 
-                            <p className="mt-2 text-[13px] leading-[18px] text-black">
+                            <p className="mt-2 text-xs leading-[18px] text-black sm:text-[13px]">
                                 This password reset link is invalid or has expired.
                                 Please request a new one.
                             </p>
@@ -207,7 +271,18 @@ export default function ResetPassword() {
                             <button
                                 type="button"
                                 onClick={() => navigate("/forgotpassword")}
-                                className="mt-6 h-[40px] w-full rounded-full bg-[#6254F5] text-[13px] font-bold text-white shadow-[0_2px_3px_rgba(0,0,0,0.25)] transition hover:bg-[#5142E5]"
+                                className="
+                                    mt-6
+                                    h-[46px] w-full
+                                    rounded-full
+                                    bg-[#6254F5]
+                                    text-[13px] font-bold text-white
+                                    shadow-[0_2px_3px_rgba(0,0,0,0.25)]
+                                    transition
+                                    hover:bg-[#5142E5]
+                                    sm:h-[44px]
+                                    lg:h-[40px]
+                                "
                             >
                                 Request New Reset Link
                             </button>
@@ -216,17 +291,20 @@ export default function ResetPassword() {
                         <>
                             {/* Heading */}
                             <div className="text-center">
-                                <h1 className="text-[28px] font-extrabold text-black">
+                                <h1 className="text-2xl font-extrabold text-black sm:text-[28px]">
                                     Set New Password
                                 </h1>
 
-                                <p className="mt-1 text-[13px] leading-[18px] text-black">
+                                <p className="mt-1 text-xs leading-[18px] text-black sm:text-[13px]">
                                     Must be at least 8 characters
                                 </p>
                             </div>
 
                             {/* Form */}
-                            <form onSubmit={handleSubmit} className="mt-6">
+                            <form
+                                onSubmit={handleSubmit}
+                                className="mt-5 sm:mt-6"
+                            >
 
                                 {/* New Password */}
                                 <div className="relative">
@@ -244,25 +322,51 @@ export default function ResetPassword() {
                                         aria-invalid={Boolean(error)}
                                         required
                                         disabled={isSubmitting}
-                                        className="h-[42px] w-full rounded-full border border-[#A5A5A5] bg-white px-3 pr-10 text-[13px] text-black shadow-[0_2px_4px_rgba(0,0,0,0.18)] outline-none transition placeholder:text-black focus:border-[#6254F5] focus:ring-2 focus:ring-[#6254F5]/20"
+                                        className="
+                                            h-[46px] w-full
+                                            rounded-full
+                                            border border-[#A5A5A5]
+                                            bg-white
+                                            px-3 pr-12
+                                            text-[13px] text-black
+                                            shadow-[0_2px_4px_rgba(0,0,0,0.18)]
+                                            outline-none
+                                            transition
+                                            placeholder:text-black
+                                            focus:border-[#6254F5]
+                                            focus:ring-2
+                                            focus:ring-[#6254F5]/20
+                                            sm:h-[44px]
+                                            lg:h-[42px]
+                                        "
                                     />
 
                                     <button
                                         type="button"
                                         onClick={() => setShowPassword(!showPassword)}
-                                        aria-label={showPassword ? "Hide password" : "Show password"}
-                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-black"
+                                        aria-label={
+                                            showPassword
+                                                ? "Hide password"
+                                                : "Show password"
+                                        }
+                                        className="
+                                            absolute right-1 top-1/2
+                                            flex h-11 w-11
+                                            -translate-y-1/2
+                                            items-center justify-center
+                                            text-black
+                                        "
                                     >
                                         {showPassword ? (
-                                            <EyeOff size={15} />
+                                            <EyeOff size={16} />
                                         ) : (
-                                            <Eye size={15} />
+                                            <Eye size={16} />
                                         )}
                                     </button>
                                 </div>
 
                                 {/* Confirm Password */}
-                                <div className="relative mt-5">
+                                <div className="relative mt-4 sm:mt-5">
                                     <input
                                         type={showConfirmPassword ? "text" : "password"}
                                         name="confirmPassword"
@@ -277,7 +381,23 @@ export default function ResetPassword() {
                                         aria-invalid={Boolean(error)}
                                         required
                                         disabled={isSubmitting}
-                                        className="h-[42px] w-full rounded-full border border-[#A5A5A5] bg-white px-3 pr-10 text-[13px] text-black shadow-[0_2px_4px_rgba(0,0,0,0.18)] outline-none transition placeholder:text-black focus:border-[#6254F5] focus:ring-2 focus:ring-[#6254F5]/20"
+                                        className="
+                                            h-[46px] w-full
+                                            rounded-full
+                                            border border-[#A5A5A5]
+                                            bg-white
+                                            px-3 pr-12
+                                            text-[13px] text-black
+                                            shadow-[0_2px_4px_rgba(0,0,0,0.18)]
+                                            outline-none
+                                            transition
+                                            placeholder:text-black
+                                            focus:border-[#6254F5]
+                                            focus:ring-2
+                                            focus:ring-[#6254F5]/20
+                                            sm:h-[44px]
+                                            lg:h-[42px]
+                                        "
                                     />
 
                                     <button
@@ -290,12 +410,18 @@ export default function ResetPassword() {
                                                 ? "Hide confirm password"
                                                 : "Show confirm password"
                                         }
-                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-black"
+                                        className="
+                                            absolute right-1 top-1/2
+                                            flex h-11 w-11
+                                            -translate-y-1/2
+                                            items-center justify-center
+                                            text-black
+                                        "
                                     >
                                         {showConfirmPassword ? (
-                                            <EyeOff size={15} />
+                                            <EyeOff size={16} />
                                         ) : (
-                                            <Eye size={15} />
+                                            <Eye size={16} />
                                         )}
                                     </button>
                                 </div>
@@ -304,7 +430,13 @@ export default function ResetPassword() {
                                 {error && (
                                     <p
                                         role="alert"
-                                        className="mt-3 text-center text-xs text-red-600"
+                                        className="
+                                            mt-3
+                                            break-words
+                                            text-center
+                                            text-xs leading-relaxed
+                                            text-red-600
+                                        "
                                     >
                                         {error}
                                     </p>
@@ -314,7 +446,25 @@ export default function ResetPassword() {
                                 <button
                                     type="submit"
                                     disabled={isSubmitting}
-                                    className="mt-6 h-[40px] w-full rounded-full bg-[#6254F5] text-[13px] font-bold text-white shadow-[0_2px_3px_rgba(0,0,0,0.25)] transition hover:bg-[#5142E5] focus:outline-none focus:ring-2 focus:ring-[#6254F5] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="
+                                        mt-5
+                                        h-[46px] w-full
+                                        rounded-full
+                                        bg-[#6254F5]
+                                        text-[13px] font-bold text-white
+                                        shadow-[0_2px_3px_rgba(0,0,0,0.25)]
+                                        transition
+                                        hover:bg-[#5142E5]
+                                        focus:outline-none
+                                        focus:ring-2
+                                        focus:ring-[#6254F5]
+                                        focus:ring-offset-2
+                                        disabled:cursor-not-allowed
+                                        disabled:opacity-60
+
+                                        sm:mt-6 sm:h-[44px]
+                                        lg:h-[40px]
+                                    "
                                 >
                                     {isSubmitting
                                         ? "Updating Password..."
