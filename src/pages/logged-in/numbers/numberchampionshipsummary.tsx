@@ -34,10 +34,11 @@ type ChampionshipAnswer = {
   answered_at: string;
 };
 
-type IncorrectAnswer = {
+type AttemptReviewItem = {
   question: ChampionshipQuestion;
   answer: ChampionshipAnswer;
   questionNumber: number;
+  isCorrect: boolean;
 };
 
 type ChampionshipAttempt = {
@@ -76,8 +77,8 @@ const isImageNumber = (number: string) => {
   return Number.isInteger(value) && value >= 1 && value <= 10;
 };
 
-// Keep only one review clip playing at a time when several incorrect answers
-// contain videos and more than one panel is visible in the viewport.
+// Keep only one review clip playing at a time when several video panels are
+// visible in the viewport.
 let activeNumberReviewVideo: HTMLVideoElement | null = null;
 
 function NumberReviewVideo({ number }: { number: string }) {
@@ -115,8 +116,7 @@ function NumberReviewVideo({ number }: { number: string }) {
         await video.play();
       } catch (autoplayError) {
         // Browsers commonly block autoplay with sound. Retry muted so the
-        // clip can still start automatically; the native controls remain
-        // available for pausing, replaying, and unmuting it.
+        // clip can still start automatically; native controls remain enabled.
         if (cancelled) return;
 
         try {
@@ -160,8 +160,7 @@ function NumberReviewVideo({ number }: { number: string }) {
       });
     }
 
-    // Start playback only when this review panel is actually on screen.
-    // This avoids starting every incorrect-answer video at page load.
+    // Start playback only when this review panel is on screen.
     const observer =
       typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
@@ -254,7 +253,6 @@ function NumberReviewVideo({ number }: { number: string }) {
 
 function detectMobileView() {
   if (typeof window === "undefined") return false;
-
   return window.innerWidth <= MOBILE_MAX_WIDTH;
 }
 
@@ -263,9 +261,7 @@ function useIsMobileView() {
 
   useEffect(() => {
     const update = () => setIsMobile(detectMobileView());
-
     update();
-
     window.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
 
@@ -281,7 +277,6 @@ function useIsMobileView() {
 function useFitWidth(designWidth: number, enabled: boolean) {
   const [outer, setOuter] = useState<HTMLDivElement | null>(null);
   const [inner, setInner] = useState<HTMLDivElement | null>(null);
-
   const [fit, setFit] = useState({ scale: 1, height: 0 });
 
   useLayoutEffect(() => {
@@ -289,7 +284,6 @@ function useFitWidth(designWidth: number, enabled: boolean) {
 
     const update = () => {
       const width = outer.clientWidth;
-
       if (!width) return;
 
       const scale = width / designWidth;
@@ -303,9 +297,7 @@ function useFitWidth(designWidth: number, enabled: boolean) {
     };
 
     update();
-
     const observer = new ResizeObserver(update);
-
     observer.observe(outer);
     observer.observe(inner);
 
@@ -324,7 +316,6 @@ export default function NumbersChampionshipSummary() {
 
   const isTagalog = language === "tl";
   const attemptId = searchParams.get("attempt");
-
   const isMobileView = useIsMobileView();
 
   const {
@@ -353,7 +344,6 @@ export default function NumbersChampionshipSummary() {
             ? "Kailangan mong mag-sign in upang makita ang buod."
             : "You must sign in to view this summary."
         );
-
         setLoading(false);
         return;
       }
@@ -364,7 +354,6 @@ export default function NumbersChampionshipSummary() {
             ? "Walang nahanap na Numbers Championship attempt."
             : "No Numbers Championship attempt was specified."
         );
-
         setLoading(false);
         return;
       }
@@ -387,9 +376,7 @@ export default function NumbersChampionshipSummary() {
           .eq("status", "completed")
           .maybeSingle();
 
-        if (fetchError) {
-          throw fetchError;
-        }
+        if (fetchError) throw fetchError;
 
         if (!data) {
           throw new Error(
@@ -452,7 +439,6 @@ export default function NumbersChampionshipSummary() {
         }
 
         const questionIds = new Set(questions.map((question) => question.id));
-
         if (questionIds.size !== TOTAL_QUESTIONS) {
           throw new Error(
             isTagalog
@@ -462,7 +448,6 @@ export default function NumbersChampionshipSummary() {
         }
 
         const answerIds = new Set(answers.map((answer) => answer.question_id));
-
         if (answerIds.size !== TOTAL_QUESTIONS) {
           throw new Error(
             isTagalog
@@ -471,8 +456,15 @@ export default function NumbersChampionshipSummary() {
           );
         }
 
-        const allAnswersMatch = answers.every((answer) =>
-          questionIds.has(answer.question_id)
+        const questionIndexById = new Map(
+          questions.map((question, index) => [question.id, index])
+        );
+        const allAnswersMatch = answers.every(
+          (answer) =>
+            questionIds.has(answer.question_id) &&
+            answer.question_index >= 0 &&
+            answer.question_index < TOTAL_QUESTIONS &&
+            questionIndexById.get(answer.question_id) === answer.question_index
         );
 
         if (!allAnswersMatch) {
@@ -485,7 +477,6 @@ export default function NumbersChampionshipSummary() {
 
         const savedScore = Number(data.score);
         const savedTotal = Number(data.total_questions);
-
         if (
           !Number.isInteger(savedScore) ||
           !Number.isInteger(savedTotal) ||
@@ -512,7 +503,6 @@ export default function NumbersChampionshipSummary() {
         });
       } catch (err) {
         console.error("Error loading Numbers Championship summary:", err);
-
         if (!cancelled) {
           setError(
             err instanceof Error
@@ -523,63 +513,45 @@ export default function NumbersChampionshipSummary() {
           );
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     };
 
-    loadAttempt();
+    void loadAttempt();
 
     return () => {
       cancelled = true;
     };
   }, [attemptId, user?.id, authLoading, isTagalog]);
 
-  const incorrectAnswers = useMemo<IncorrectAnswer[]>(() => {
+  // Build a complete review in the original saved question order.
+  const attemptReview = useMemo<AttemptReviewItem[]>(() => {
     if (!attempt) return [];
 
-    const questionMap = new Map(
-      attempt.questions.map((question, index) => [
-        question.id,
-        {
-          question,
-          index,
-        },
-      ])
+    const answerByQuestionId = new Map(
+      attempt.answers.map((answer) => [answer.question_id, answer])
     );
 
-    return attempt.answers
-      .map((answer) => {
-        const matched = questionMap.get(answer.question_id);
+    return attempt.questions.map((question, index) => {
+      const answer = answerByQuestionId.get(question.id)!;
+      const selectedAnswer = answer.selected_answer.trim().toUpperCase();
+      const correctAnswer = (
+        answer.correct_answer || question.answer
+      )
+        .trim()
+        .toUpperCase();
 
-        if (!matched) return null;
-
-        const selectedAnswer = answer.selected_answer.trim().toUpperCase();
-
-        const correctAnswer = (
-          answer.correct_answer || matched.question.answer
-        )
-          .trim()
-          .toUpperCase();
-
-        const isCorrect = selectedAnswer === correctAnswer;
-
-        if (isCorrect) return null;
-
-        return {
-          question: matched.question,
-          answer,
-          questionNumber: matched.index + 1,
-        };
-      })
-      .filter((item): item is IncorrectAnswer => item !== null)
-      .sort((a, b) => a.questionNumber - b.questionNumber);
+      return {
+        question,
+        answer,
+        questionNumber: index + 1,
+        isCorrect: selectedAnswer === correctAnswer,
+      };
+    });
   }, [attempt]);
 
-  const correctCount = attempt
-    ? attempt.total_questions - incorrectAnswers.length
-    : 0;
+  const incorrectCount = attemptReview.filter((item) => !item.isCorrect).length;
+  const correctCount = attemptReview.filter((item) => item.isCorrect).length;
 
   const percentage = attempt
     ? Math.round((attempt.score / attempt.total_questions) * 100)
@@ -592,7 +564,6 @@ export default function NumbersChampionshipSummary() {
       navigate("/numbers");
       return;
     }
-
     navigate(`/numbercomplete?attempt=${encodeURIComponent(attemptId)}`);
   };
 
@@ -608,7 +579,6 @@ export default function NumbersChampionshipSummary() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-linear-to-b from-[#C9E9FC] via-[#E4F4FF] to-[#F5FAFF] px-6">
         <Loader2 className="w-12 h-12 text-[#36A9F4] animate-spin mb-4" />
-
         <p className="text-[#164B9B] font-black text-center">
           {isTagalog
             ? "Inihahanda ang iyong resulta..."
@@ -625,18 +595,15 @@ export default function NumbersChampionshipSummary() {
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-100">
             <AlertCircle className="h-8 w-8 text-rose-600" />
           </div>
-
           <h1 className="text-xl sm:text-2xl font-black text-[#164B9B] mb-3">
             {isTagalog ? "Hindi Makita ang Resulta" : "Result Unavailable"}
           </h1>
-
           <p className="text-sm sm:text-base text-slate-600 font-medium leading-relaxed mb-7">
             {error ||
               (isTagalog
                 ? "Hindi makita ang iyong resulta."
                 : "Your result could not be found.")}
           </p>
-
           <button
             type="button"
             onClick={handleExit}
@@ -662,7 +629,6 @@ export default function NumbersChampionshipSummary() {
         className="mb-5 sm:mb-6 inline-flex items-center gap-2 rounded-2xl border-b-4 border-[#B8DDF6] bg-white px-4 py-2.5 sm:py-3 text-sm sm:text-base font-extrabold text-[#36A9F4] shadow-sm transition hover:bg-slate-50 active:translate-y-0.5 active:border-b-2"
       >
         <ArrowLeft size={19} strokeWidth={2.5} />
-
         <span>{isTagalog ? "Bumalik sa Resulta" : "Back to Results"}</span>
       </button>
 
@@ -672,17 +638,15 @@ export default function NumbersChampionshipSummary() {
           <div className="mx-auto mb-4 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-white/20">
             <BookOpen size={30} className="sm:h-8.5 sm:w-8.5" />
           </div>
-
           <h1 className="text-2xl font-black sm:text-4xl">
             {isTagalog
               ? "Buod ng Numbers Championship"
               : "Numbers Championship Summary"}
           </h1>
-
           <p className="mt-2 text-xs sm:text-base text-sky-100 font-medium max-w-xl mx-auto">
             {isTagalog
-              ? "Suriin ang mga sagot na kailangan mo pang pag-aralan."
-              : "Review the answers you need to study further."}
+              ? "Suriin ang lahat ng tanong, iyong sagot, at ang tamang sagot."
+              : "Review every question, your answer, and the correct answer."}
           </p>
         </div>
 
@@ -692,7 +656,6 @@ export default function NumbersChampionshipSummary() {
             <p className="text-xs font-black text-[#164B9B] uppercase tracking-wide">
               {isTagalog ? "Kabuuang Tanong" : "Total Questions"}
             </p>
-
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-[#164B9B]">
               {attempt.total_questions}
             </p>
@@ -702,7 +665,6 @@ export default function NumbersChampionshipSummary() {
             <p className="text-xs font-black text-emerald-700 uppercase tracking-wide">
               {isTagalog ? "Tamang Sagot" : "Correct Answers"}
             </p>
-
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-emerald-700">
               {correctCount}
             </p>
@@ -712,9 +674,8 @@ export default function NumbersChampionshipSummary() {
             <p className="text-xs font-black text-rose-700 uppercase tracking-wide">
               {isTagalog ? "Maling Sagot" : "Incorrect Answers"}
             </p>
-
             <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-rose-700">
-              {incorrectAnswers.length}
+              {incorrectCount}
             </p>
           </div>
         </div>
@@ -723,12 +684,10 @@ export default function NumbersChampionshipSummary() {
         <div className="px-4 pb-6 sm:px-8 sm:pb-7">
           <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-500">
             <span>{isTagalog ? "Iyong Iskor" : "Your Score"}</span>
-
             <span>
               {attempt.score}/{attempt.total_questions} ({percentage}%)
             </span>
           </div>
-
           <div className="h-3 overflow-hidden rounded-full bg-slate-100">
             <div
               className={`h-full rounded-full transition-all ${
@@ -749,7 +708,6 @@ export default function NumbersChampionshipSummary() {
               }`}
             >
               {passed ? <Trophy size={15} /> : <RotateCcw size={15} />}
-
               {passed
                 ? isTagalog
                   ? "NAIPASA"
@@ -758,7 +716,6 @@ export default function NumbersChampionshipSummary() {
                   ? "HINDI NAIPASA"
                   : "NOT PASSED"}
             </span>
-
             <span className="text-xs font-medium text-slate-500">
               {isTagalog
                 ? "Pamantayan sa pagpasa: 75%"
@@ -768,124 +725,121 @@ export default function NumbersChampionshipSummary() {
         </div>
       </div>
 
-      {/* Incorrect answers */}
-      {incorrectAnswers.length === 0 ? (
-        <div className="rounded-3xl border border-[#B8DDF6] bg-white p-6 text-center shadow-sm sm:p-12">
-          <div className="mx-auto mb-5 flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-3xl bg-emerald-100">
-            <Trophy className="h-8 w-8 sm:h-10 sm:w-10 text-emerald-600" />
+      {/* Complete attempt review */}
+      <section>
+        <div className="mb-4 sm:mb-5 flex items-center gap-3">
+          <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-[#164B9B]">
+            <BookOpen className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
-
-          <h2 className="text-xl sm:text-2xl font-black text-[#164B9B]">
-            {isTagalog ? "Perpektong Iskor!" : "Perfect Score!"}
-          </h2>
-
-          <p className="mx-auto mt-2 max-w-md text-xs sm:text-base text-slate-600 font-medium">
-            {isTagalog
-              ? "Tama ang lahat ng iyong sagot. Mahusay ang iyong ginawa sa Numbers Championship!"
-              : "You answered every question correctly. Excellent work in the Numbers Championship!"}
-          </p>
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-black text-[#164B9B]">
+              {isTagalog ? "Buong Pagsusuri ng Pagsubok" : "Complete Attempt Review"}
+            </h2>
+            <p className="text-xs sm:text-sm font-medium text-slate-600">
+              {isTagalog
+                ? "Nakaayos ang lahat ng tanong ayon sa orihinal na pagkakasunod-sunod."
+                : "All questions are shown in their original attempt order."}
+            </p>
+          </div>
         </div>
-      ) : (
-        <section>
-          <div className="mb-4 sm:mb-5 flex items-center gap-3">
-            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
-              <XCircle className="h-5 w-5 sm:h-6 sm:w-6" />
-            </div>
 
-            <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-black text-[#164B9B]">
-                {isTagalog ? "Mga Sagot na Mali" : "Incorrect Answers"}
-              </h2>
+        <div className="space-y-4">
+          {attemptReview.map((item) => {
+            const number = item.question.letter.trim();
+            const showImage = isImageNumber(number);
 
-              <p className="text-xs sm:text-sm font-medium text-slate-600">
-                {isTagalog
-                  ? "Ito ang mga numero na kailangan mong balikan."
-                  : "These are the numbers you should review."}
-              </p>
-            </div>
-          </div>
+            return (
+              <article
+                key={item.question.id}
+                className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
+              >
+                {/* Question number and result */}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
+                  <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
+                    {isTagalog ? "Tanong" : "Question"} {item.questionNumber}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${
+                      item.isCorrect
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-rose-100 text-rose-700"
+                    }`}
+                  >
+                    {item.isCorrect ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                    {item.isCorrect
+                      ? isTagalog ? "Tama" : "Correct"
+                      : isTagalog ? "Mali" : "Incorrect"}
+                  </span>
+                </div>
 
-          <div className="space-y-4">
-            {incorrectAnswers.map((item) => {
-              const number = item.question.letter.trim();
-              const showImage = isImageNumber(number);
+                <div className="p-4 sm:p-6">
+                  {/* Question text */}
+                  <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
+                    {isTagalog
+                      ? item.question.question_tl
+                      : item.question.question_en}
+                  </p>
 
-              return (
-                <article
-                  key={item.question.id}
-                  className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
-                >
-                  {/* Question number */}
-                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
-                    <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
-                      {isTagalog ? "Tanong" : "Question"} {item.questionNumber}
-                    </span>
+                  {/* Number media: images for 1-10, individual videos for 11-20 */}
+                  {showImage ? (
+                    <div className="mx-auto mb-4 sm:mb-5 flex aspect-video w-full max-w-2xl items-center justify-center overflow-hidden rounded-2xl border border-sky-100 bg-sky-50 p-3 shadow-sm">
+                      <img
+                        src={`/numbers/${number}.jpg`}
+                        alt={`FSL number ${number} sign language`}
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                  ) : NUMBER_TIMESTAMPS[number] ? (
+                    <NumberReviewVideo number={number} />
+                  ) : (
+                    <div className="mx-auto mb-4 sm:mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-sky-50 border border-sky-100 text-3xl font-black text-[#164B9B]">
+                      {number}
+                    </div>
+                  )}
 
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-700">
-                      <XCircle size={13} />
-                      {isTagalog ? "Mali" : "Incorrect"}
-                    </span>
-                  </div>
-
-                  <div className="p-4 sm:p-6">
-                    {/* Question text */}
-                    <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
-                      {isTagalog
-                        ? item.question.question_tl
-                        : item.question.question_en}
-                    </p>
-
-                    {/* Number media: images for 1-10, individual videos for 11-20 */}
-                    {showImage ? (
-                      <div className="mx-auto mb-4 sm:mb-5 flex aspect-video w-full max-w-2xl items-center justify-center overflow-hidden rounded-2xl border border-sky-100 bg-sky-50 p-3 shadow-sm">
-                        <img
-                          src={`/numbers/${number}.jpg`}
-                          alt={`FSL number ${number} sign language`} 
-                          loading="lazy"
-                          className="h-full w-full object-contain"
-                        />
+                  {/* Answer comparison */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={`rounded-2xl border p-3.5 sm:p-4 ${
+                        item.isCorrect
+                          ? "border-emerald-200 bg-emerald-50"
+                          : "border-rose-200 bg-rose-50"
+                      }`}
+                    >
+                      <div
+                        className={`mb-1 flex items-center gap-1.5 text-xs font-black uppercase tracking-wide ${
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                      >
+                        {item.isCorrect ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                        {isTagalog ? "Iyong Sagot" : "Your Answer"}
                       </div>
-                    ) : NUMBER_TIMESTAMPS[number] ? (
-                      <NumberReviewVideo number={number} />
-                    ) : (
-                      <div className="mx-auto mb-4 sm:mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-sky-50 border border-sky-100 text-3xl font-black text-[#164B9B]">
-                        {number}
+                      <p
+                        className={`text-xl sm:text-2xl font-black wrap-break-word ${
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                      >
+                        {item.answer.selected_answer}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
+                      <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-emerald-700 uppercase tracking-wide">
+                        <CheckCircle2 size={15} />
+                        {isTagalog ? "Tamang Sagot" : "Correct Answer"}
                       </div>
-                    )}
-
-                    {/* Answer comparison */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {/* User's answer */}
-                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4">
-                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-rose-700 uppercase tracking-wide">
-                          <XCircle size={15} />
-                          {isTagalog ? "Iyong Sagot" : "Your Answer"}
-                        </div>
-
-                        <p className="text-xl sm:text-2xl font-black text-rose-700 wrap-break-word">
-                          {item.answer.selected_answer}
-                        </p>
-                      </div>
-
-                      {/* Correct answer */}
-                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
-                        <div className="mb-1 flex items-center gap-1.5 text-xs font-black text-emerald-700 uppercase tracking-wide">
-                          <CheckCircle2 size={15} />
-                          {isTagalog ? "Tamang Sagot" : "Correct Answer"}
-                        </div>
-
-                        <p className="text-xl sm:text-2xl font-black text-emerald-700 wrap-break-word">
-                          {item.answer.correct_answer || item.question.answer}
-                        </p>
-                      </div>
+                      <p className="text-xl sm:text-2xl font-black text-emerald-700 wrap-break-word">
+                        {item.answer.correct_answer || item.question.answer}
+                      </p>
                     </div>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Bottom navigation */}
       <div className="mt-7 sm:mt-8 flex flex-col gap-3 sm:flex-row">

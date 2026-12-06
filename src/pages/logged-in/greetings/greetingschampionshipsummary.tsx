@@ -34,10 +34,11 @@ type ChampionshipAnswer = {
   answered_at: string;
 };
 
-type IncorrectAnswer = {
+type AttemptReviewItem = {
   question: ChampionshipQuestion;
   answer: ChampionshipAnswer;
   questionNumber: number;
+  isCorrect: boolean;
 };
 
 type ChampionshipAttempt = {
@@ -388,9 +389,7 @@ export default function GreetingsChampionshipSummary() {
       try {
         const { data, error: fetchError } = await supabase
           .from("greetings_assessment_attempts")
-          .select(
-            "id, questions, answers, score, total_questions, status"
-          )
+          .select("id, questions, answers, score, total_questions, status")
           .eq("id", attemptId)
           .eq("user_id", user.id)
           .eq("assessment_type", "championship")
@@ -551,44 +550,34 @@ export default function GreetingsChampionshipSummary() {
     };
   }, [attemptId, user?.id, authLoading, isTagalog]);
 
-  // Match each answer with its original question and retain question order.
-  const incorrectAnswers = useMemo<IncorrectAnswer[]>(() => {
+  // Build a complete review in the original saved question order.
+  const attemptReview = useMemo<AttemptReviewItem[]>(() => {
     if (!attempt) return [];
 
-    const questionMap = new Map(
-      attempt.questions.map((question, index) => [
-        question.id,
-        { question, index },
-      ])
+    const answerByQuestionId = new Map(
+      attempt.answers.map((answer) => [answer.question_id, answer])
     );
 
-    return attempt.answers
-      .map((answer) => {
-        const matched = questionMap.get(answer.question_id);
-        if (!matched) return null;
+    return attempt.questions.map((question, index) => {
+      const answer = answerByQuestionId.get(question.id)!;
+      const selectedAnswer = answer.selected_answer.trim().toUpperCase();
+      const correctAnswer = (
+        answer.correct_answer || question.answer
+      )
+        .trim()
+        .toUpperCase();
 
-        const selectedAnswer = answer.selected_answer.trim().toUpperCase();
-        const correctAnswer = (
-          answer.correct_answer || matched.question.answer
-        )
-          .trim()
-          .toUpperCase();
-
-        if (selectedAnswer === correctAnswer) return null;
-
-        return {
-          question: matched.question,
-          answer,
-          questionNumber: matched.index + 1,
-        };
-      })
-      .filter((item): item is IncorrectAnswer => item !== null)
-      .sort((a, b) => a.questionNumber - b.questionNumber);
+      return {
+        question,
+        answer,
+        questionNumber: index + 1,
+        isCorrect: selectedAnswer === correctAnswer,
+      };
+    });
   }, [attempt]);
 
-  const correctCount = attempt
-    ? attempt.total_questions - incorrectAnswers.length
-    : 0;
+  const incorrectCount = attemptReview.filter((item) => !item.isCorrect).length;
+  const correctCount = attemptReview.filter((item) => item.isCorrect).length;
 
   const percentage = attempt
     ? Math.round((attempt.score / attempt.total_questions) * 100)
@@ -683,8 +672,8 @@ export default function GreetingsChampionshipSummary() {
             </h1>
             <p className="mt-2 text-xs sm:text-base text-sky-100 font-medium">
               {isTagalog
-                ? "Suriin ang mga sagot na kailangan mo pang pag-aralan."
-                : "Review the answers you need to study further."}
+                ? "Suriin ang lahat ng tanong, iyong sagot, at ang tamang sagot."
+                : "Review every question, your answer, and the correct answer."}
             </p>
           </div>
 
@@ -713,7 +702,7 @@ export default function GreetingsChampionshipSummary() {
                 {isTagalog ? "Maling Sagot" : "Incorrect Answers"}
               </p>
               <p className="mt-1.5 sm:mt-2 text-2xl sm:text-3xl font-black text-rose-700">
-                {incorrectAnswers.length}
+                {incorrectCount}
               </p>
             </div>
           </div>
@@ -763,108 +752,118 @@ export default function GreetingsChampionshipSummary() {
           </div>
         </div>
 
-        {/* Incorrect answers */}
-        {incorrectAnswers.length === 0 ? (
-          <div className="rounded-3xl border border-[#B8DDF6] bg-white p-6 text-center shadow-sm sm:p-12">
-            <div className="mx-auto mb-5 flex h-18 w-18 sm:h-20 sm:w-20 items-center justify-center rounded-3xl bg-emerald-100">
-              <Trophy className="h-9 w-9 sm:h-10 sm:w-10 text-emerald-600" />
+        {/* Complete attempt review */}
+        <section>
+          <div className="mb-4 sm:mb-5 flex items-center gap-3">
+            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-[#164B9B]">
+              <BookOpen className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-[#164B9B]">
-              {isTagalog ? "Perpektong Iskor!" : "Perfect Score!"}
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-xs sm:text-base text-slate-600 font-medium">
-              {isTagalog
-                ? "Tama ang lahat ng iyong sagot. Mahusay ang iyong ginawa sa Greetings Championship!"
-                : "You answered every question correctly. Excellent work in the Greetings Championship!"}
-            </p>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-black text-[#164B9B]">
+                {isTagalog ? "Buong Pagsusuri ng Pagsubok" : "Complete Attempt Review"}
+              </h2>
+              <p className="text-xs sm:text-sm font-medium text-slate-600">
+                {isTagalog
+                  ? "Nakaayos ang lahat ng tanong ayon sa orihinal na pagkakasunod-sunod."
+                  : "All questions are shown in their original attempt order."}
+              </p>
+            </div>
           </div>
-        ) : (
-          <section>
-            <div className="mb-4 sm:mb-5 flex items-center gap-3">
-              <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
-                <XCircle className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-lg sm:text-xl font-black text-[#164B9B]">
-                  {isTagalog ? "Mga Sagot na Mali" : "Incorrect Answers"}
-                </h2>
-                <p className="text-xs sm:text-sm font-medium text-slate-600">
-                  {isTagalog
-                    ? "Ito ang mga bati na kailangan mong balikan. Panoorin muli ang bawat FSL sign."
-                    : "These are the greetings you should review. Watch each FSL sign again."}
-                </p>
-              </div>
-            </div>
 
-            <div className="space-y-4">
-              {incorrectAnswers.map((item) => (
-                <article
-                  key={item.question.id}
-                  className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
-                >
-                  {/* Question number */}
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
-                    <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
-                      {isTagalog ? "Tanong" : "Question"} {item.questionNumber}
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-700">
-                      <XCircle size={14} />
-                      {isTagalog ? "Mali" : "Incorrect"}
-                    </span>
+          <div className="space-y-4">
+            {attemptReview.map((item) => (
+              <article
+                key={item.question.id}
+                className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
+              >
+                {/* Question number and result */}
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
+                  <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
+                    {isTagalog ? "Tanong" : "Question"} {item.questionNumber}
+                  </span>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${
+                      item.isCorrect
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-rose-100 text-rose-700"
+                    }`}
+                  >
+                    {item.isCorrect ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                    {item.isCorrect
+                      ? isTagalog ? "Tama" : "Correct"
+                      : isTagalog ? "Mali" : "Incorrect"}
+                  </span>
+                </div>
+
+                <div className="p-4 sm:p-6">
+                  {/* Question text */}
+                  <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
+                    {isTagalog
+                      ? item.question.question_tl
+                      : item.question.question_en}
+                  </p>
+
+                  {/* Matching individual FSL video */}
+                  <div className="mb-4 sm:mb-5">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#164B9B]">
+                        {isTagalog ? "Video ng Senyas" : "FSL Sign Video"}
+                      </h3>
+                      <span className="text-xs font-bold text-slate-500">
+                        {item.question.letter}
+                      </span>
+                    </div>
+                    <GreetingReviewVideo
+                      greeting={item.question.letter}
+                      isTagalog={isTagalog}
+                    />
                   </div>
 
-                  <div className="p-4 sm:p-6">
-                    {/* Question text */}
-                    <p className="mb-4 sm:mb-5 text-sm sm:text-base font-bold leading-relaxed text-[#454545]">
-                      {isTagalog
-                        ? item.question.question_tl
-                        : item.question.question_en}
-                    </p>
-
-                    {/* Matching individual FSL video */}
-                    <div className="mb-4 sm:mb-5">
-                      <div className="mb-2 flex items-center justify-between gap-2">
-                        <h3 className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#164B9B]">
-                          {isTagalog ? "Video ng Senyas" : "FSL Sign Video"}
-                        </h3>
-                        <span className="text-xs font-bold text-slate-500">
-                          {item.question.letter}
-                        </span>
-                      </div>
-                      <GreetingReviewVideo
-                        greeting={item.question.letter}
-                        isTagalog={isTagalog}
-                      />
-                    </div>
-
-                    {/* Answer comparison */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:p-4">
-                        <div className="mb-1 flex items-center gap-1.5 text-[11px] sm:text-xs font-black text-rose-700 uppercase tracking-wide">
-                          <XCircle size={15} className="shrink-0" />
-                          {isTagalog ? "Iyong Sagot" : "Your Answer"}
-                        </div>
-                        <p className="text-base sm:text-xl font-black text-rose-700 wrap-break-word">
-                          {item.answer.selected_answer}
-                        </p>
-                      </div>
-
-                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
-                        <div className="mb-1 flex items-center gap-1.5 text-[11px] sm:text-xs font-black text-emerald-700 uppercase tracking-wide">
+                  {/* Answer comparison */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={`rounded-2xl border p-3.5 sm:p-4 ${
+                        item.isCorrect
+                          ? "border-emerald-200 bg-emerald-50"
+                          : "border-rose-200 bg-rose-50"
+                      }`}
+                    >
+                      <div
+                        className={`mb-1 flex items-center gap-1.5 text-[11px] sm:text-xs font-black uppercase tracking-wide ${
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                      >
+                        {item.isCorrect ? (
                           <CheckCircle2 size={15} className="shrink-0" />
-                          {isTagalog ? "Tamang Sagot" : "Correct Answer"}
-                        </div>
-                        <p className="text-base sm:text-xl font-black text-emerald-700 wrap-break-word">
-                          {item.answer.correct_answer || item.question.answer}
-                        </p>
+                        ) : (
+                          <XCircle size={15} className="shrink-0" />
+                        )}
+                        {isTagalog ? "Iyong Sagot" : "Your Answer"}
                       </div>
+                      <p
+                        className={`text-base sm:text-xl font-black wrap-break-word ${
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                      >
+                        {item.answer.selected_answer}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 sm:p-4">
+                      <div className="mb-1 flex items-center gap-1.5 text-[11px] sm:text-xs font-black text-emerald-700 uppercase tracking-wide">
+                        <CheckCircle2 size={15} className="shrink-0" />
+                        {isTagalog ? "Tamang Sagot" : "Correct Answer"}
+                      </div>
+                      <p className="text-base sm:text-xl font-black text-emerald-700 wrap-break-word">
+                        {item.answer.correct_answer || item.question.answer}
+                      </p>
                     </div>
                   </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
 
         {/* Bottom navigation */}
         <div className="mt-6 sm:mt-8 flex flex-col gap-3 sm:flex-row">

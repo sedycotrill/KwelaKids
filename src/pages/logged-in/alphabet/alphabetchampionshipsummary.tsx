@@ -62,13 +62,15 @@ type ChampionshipAnswer = {
 
 };
 
-type IncorrectAnswer = {
+type AttemptReviewItem = {
 
   question: ChampionshipQuestion;
 
   answer: ChampionshipAnswer;
 
   questionNumber: number;
+
+  isCorrect: boolean;
 
 };
 
@@ -92,38 +94,62 @@ const TOTAL_QUESTIONS = 26;
 
 const PASSING_PERCENTAGE = 75;
 
-const VIDEO_URL = "/videos/FSLalphabet.mp4";
-const Z_VIDEO_START = 60;
-const Z_VIDEO_END = 63.25;
-const VIDEO_END_BUFFER = 0.05;
+/* Static FSL sign images for all 26 letters. */
 
-/* Static FSL sign images for A-Y. Z remains on the existing video. */
 const ALPHABET_IMAGES: Record<string, { image: string }> = {
+
   A: { image: "a.jpg" },
+
   B: { image: "b.jpg" },
+
   C: { image: "c.jpg" },
+
   D: { image: "d.jpg" },
+
   E: { image: "e.jpg" },
+
   F: { image: "f.jpg" },
+
   G: { image: "g.jpg" },
+
   H: { image: "h.jpg" },
+
   I: { image: "i.jpg" },
-  J: { image: "j.jpg" },
+
+  J: { image: "j.png" },
+
   K: { image: "k.jpg" },
+
   L: { image: "l.jpg" },
+
   M: { image: "m.jpg" },
+
   N: { image: "n.jpg" },
+
   O: { image: "o.jpg" },
+
   P: { image: "p.jpg" },
+
   Q: { image: "q.jpg" },
+
   R: { image: "r.jpg" },
+
   S: { image: "s.jpg" },
+
   T: { image: "t.jpg" },
+
   U: { image: "u.jpg" },
+
   V: { image: "v.jpg" },
+
   W: { image: "w.jpg" },
+
   X: { image: "x.jpg" },
+
   Y: { image: "y.jpg" },
+
+  Z: { image: "z.png" },
+
 };
 
 const PAGE_DESIGN_WIDTH = 1366;
@@ -608,45 +634,33 @@ export default function AlphabetChampionshipSummary() {
 
   }, [attemptId, user?.id, authLoading, isTagalog]);
 
-  // Match each answer with its original question.
+  // Match every saved answer to its question while preserving the
 
-  // The saved question array retains the shuffled attempt order.
+  // original shuffled question order from the Championship attempt.
 
-  const incorrectAnswers = useMemo<IncorrectAnswer[]>(() => {
+  const attemptReview = useMemo<AttemptReviewItem[]>(() => {
 
     if (!attempt) return [];
 
-    const questionMap = new Map(
+    const answerMap = new Map<string, ChampionshipAnswer>(
 
-      attempt.questions.map((question, index) => [
-
-        question.id,
-
-        {
-
-          question,
-
-          index,
-
-        },
-
-      ])
+      attempt.answers.map((answer) => [answer.question_id, answer] as const)
 
     );
 
-    return attempt.answers
+    return attempt.questions
 
-      .map((answer) => {
+      .map((question, index) => {
 
-        const matched = questionMap.get(answer.question_id);
+        const answer = answerMap.get(question.id);
 
-        if (!matched) return null;
+        if (!answer) return null;
 
         const selectedAnswer = answer.selected_answer.trim().toUpperCase();
 
         const correctAnswer = (
 
-          answer.correct_answer || matched.question.answer
+          answer.correct_answer || question.answer
 
         )
 
@@ -654,33 +668,27 @@ export default function AlphabetChampionshipSummary() {
 
           .toUpperCase();
 
-        const isCorrect = selectedAnswer === correctAnswer;
-
-        if (isCorrect) return null;
-
         return {
 
-          question: matched.question,
+          question,
 
           answer,
 
-          questionNumber: matched.index + 1,
+          questionNumber: index + 1,
+
+          isCorrect: selectedAnswer === correctAnswer,
 
         };
 
       })
 
-      .filter((item): item is IncorrectAnswer => item !== null)
-
-      .sort((a, b) => a.questionNumber - b.questionNumber);
+      .filter((item): item is AttemptReviewItem => item !== null);
 
   }, [attempt]);
 
-  const correctCount = attempt
+  const correctCount = attemptReview.filter((item) => item.isCorrect).length;
 
-    ? attempt.total_questions - incorrectAnswers.length
-
-    : 0;
+  const incorrectCount = attemptReview.length - correctCount;
 
   const percentage = attempt
 
@@ -868,9 +876,9 @@ export default function AlphabetChampionshipSummary() {
 
             {isTagalog
 
-              ? "Suriin ang mga sagot na kailangan mo pang pag-aralan."
+              ? "Suriin ang lahat ng 26 na tanong, iyong mga sagot, at ang mga tamang sagot."
 
-              : "Review the answers you need to study further."}
+              : "Review all 26 questions, your selected answers, and the correct answers."}
 
           </p>
 
@@ -934,7 +942,7 @@ export default function AlphabetChampionshipSummary() {
 
             <p className="mt-1 sm:mt-2 text-xl sm:text-3xl font-black text-rose-700">
 
-              {incorrectAnswers.length}
+              {incorrectCount}
 
             </p>
 
@@ -1044,107 +1052,93 @@ export default function AlphabetChampionshipSummary() {
 
       </div>
 
-      {/* Incorrect answers */}
+      {/* Complete attempt review */}
 
-      {incorrectAnswers.length === 0 ? (
+      <section>
 
-        <div className="rounded-3xl border border-[#B8DDF6] bg-white p-6 text-center shadow-sm sm:p-12">
+        <div className="mb-4 sm:mb-5 flex items-center gap-3">
 
-          <div className="mx-auto mb-5 flex h-18 w-18 sm:h-20 sm:w-20 items-center justify-center rounded-3xl bg-emerald-100">
+          <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-[#164B9B]">
 
-            <Trophy className="h-9 w-9 sm:h-10 sm:w-10 text-emerald-600" />
+            <BookOpen className="h-6 w-6" />
 
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black text-[#164B9B]">
+          <div className="min-w-0">
 
-            {isTagalog
+            <h2 className={`${isDesktop ? "text-xl" : "text-lg sm:text-xl"} font-black text-[#164B9B]`}>
 
-              ? "Perpektong Iskor!"
+              {isTagalog ? "Lahat ng Tanong" : "Complete Attempt Review"}
 
-              : "Perfect Score!"}
+            </h2>
 
-          </h2>
+            <p className="text-xs sm:text-sm font-medium text-slate-600">
 
-          <p className="mx-auto mt-2 max-w-md text-xs sm:text-base text-slate-600 font-medium">
+              {isTagalog
 
-            {isTagalog
+                ? "Makikita rito ang lahat ng tanong, iyong sagot, at tamang sagot sa orihinal na pagkakasunod-sunod."
 
-              ? "Tama ang lahat ng iyong sagot. Mahusay ang iyong ginawa sa Championship!"
+                : "Review every question, your answer, and the correct answer in the original attempt order."}
 
-              : "You answered every question correctly. Excellent work in the Championship!"}
+            </p>
 
-          </p>
+          </div>
 
         </div>
 
-      ) : (
+        <div className="space-y-4">
 
-        <section>
+          {attemptReview.map((item) => {
 
-          <div className="mb-4 sm:mb-5 flex items-center gap-3">
+            const letter = item.question.letter.trim().toUpperCase();
 
-            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+            const image = ALPHABET_IMAGES[letter] ?? null;
 
-              <XCircle className="h-6 w-6" />
+            const correctAnswer =
 
-            </div>
+              item.answer.correct_answer || item.question.answer;
 
-            <div className="min-w-0">
+            return (
 
-              <h2 className={`${isDesktop ? "text-xl" : "text-lg sm:text-xl"} font-black text-[#164B9B]`}>
+              <article
 
-                {isTagalog
+                key={item.question.id}
 
-                  ? "Mga Sagot na Mali"
+                className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
 
-                  : "Incorrect Answers"}
+              >
 
-              </h2>
-
-              <p className="text-xs sm:text-sm font-medium text-slate-600">
-
-                {isTagalog
-
-                  ? "Ito ang mga titik na kailangan mong balikan."
-
-                  : "These are the letters you should review."}
-
-              </p>
-
-            </div>
-
-          </div>
-
-          <div className="space-y-4">
-
-            {incorrectAnswers.map((item) => {
-              const letter = item.question.letter.trim().toUpperCase();
-              const image = ALPHABET_IMAGES[letter] ?? null;
-
-              return (
-                <article
-                  key={item.question.id}
-                  className="overflow-hidden rounded-3xl border border-[#B8DDF6] bg-white shadow-sm"
-                >
-
-                {/* Question number */}
+                {/* Question number and result */}
 
                 <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
 
                   <span className="font-extrabold text-slate-700 text-xs sm:text-sm">
 
-                    {isTagalog ? "Tanong" : "Question"}{" "}
-
-                    {item.questionNumber}
+                    {isTagalog ? "Tanong" : "Question"} {item.questionNumber} / {attempt.total_questions}
 
                   </span>
 
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-black text-rose-700">
+                  <span
 
-                    <XCircle size={14} />
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${
 
-                    {isTagalog ? "Mali" : "Incorrect"}
+                      item.isCorrect
+
+                        ? "bg-emerald-100 text-emerald-700"
+
+                        : "bg-rose-100 text-rose-700"
+
+                    }`}
+
+                  >
+
+                    {item.isCorrect ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+
+                    {item.isCorrect
+
+                      ? isTagalog ? "Tama" : "Correct"
+
+                      : isTagalog ? "Mali" : "Incorrect"}
 
                   </span>
 
@@ -1164,63 +1158,87 @@ export default function AlphabetChampionshipSummary() {
 
                   </p>
 
-                  {/* FSL sign image for A-Y / video segment for Z */}
-                  <div className="mb-4 sm:mb-5 mx-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm aspect-video flex items-center justify-center">
-                    {letter === "Z" ? (
-                      <video
-                        src={VIDEO_URL}
-                        className="h-full w-full bg-black object-contain"
-                        controls
-                        playsInline
-                        preload="metadata"
-                        aria-label="FSL sign for letter Z"
-                        onLoadedMetadata={(event) => {
-                          event.currentTarget.currentTime = Z_VIDEO_START;
-                        }}
-                        onTimeUpdate={(event) => {
-                          const video = event.currentTarget;
-                          const playbackEnd = Z_VIDEO_END - VIDEO_END_BUFFER;
+                  {/* FSL sign image */}
 
-                          if (video.currentTime >= playbackEnd) {
-                            video.pause();
-                            video.currentTime = Z_VIDEO_START;
-                          }
-                        }}
-                      />
-                    ) : image ? (
+                  <div className="mb-4 sm:mb-5 mx-auto w-full max-w-2xl overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm aspect-video flex items-center justify-center">
+
+                    {image ? (
+
                       <img
+
                         src={`/alphabet/${image.image}`}
+
                         alt={`FSL letter ${letter}`}
+
                         className="h-full w-full object-contain"
+
                       />
+
                     ) : (
+
                       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 border border-sky-100 text-3xl font-black text-[#164B9B]">
+
                         {letter}
+
                       </div>
+
                     )}
+
                   </div>
 
-                  {/* Answer comparison */}
+                  {/* Answer comparison: always show both answers */}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 
                     {/* User's answer */}
 
-                    <div className="min-w-0 rounded-2xl border border-rose-200 bg-rose-50 p-4">
+                    <div
 
-                      <div className="mb-1 flex items-center gap-2 text-xs font-black text-rose-700 uppercase tracking-wide">
+                      className={`min-w-0 rounded-2xl border p-4 ${
 
-                        <XCircle size={16} className="shrink-0" />
+                        item.isCorrect
 
-                        {isTagalog
+                          ? "border-emerald-200 bg-emerald-50"
 
-                          ? "Iyong Sagot"
+                          : "border-rose-200 bg-rose-50"
 
-                          : "Your Answer"}
+                      }`}
+
+                    >
+
+                      <div
+
+                        className={`mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-wide ${
+
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+
+                        }`}
+
+                      >
+
+                        {item.isCorrect ? (
+
+                          <CheckCircle2 size={16} className="shrink-0" />
+
+                        ) : (
+
+                          <XCircle size={16} className="shrink-0" />
+
+                        )}
+
+                        {isTagalog ? "Iyong Sagot" : "Your Answer"}
 
                       </div>
 
-                      <p className="text-2xl font-black text-rose-700 wrap-break-word">
+                      <p
+
+                        className={`text-2xl font-black wrap-break-word ${
+
+                          item.isCorrect ? "text-emerald-700" : "text-rose-700"
+
+                        }`}
+
+                      >
 
                         {item.answer.selected_answer}
 
@@ -1236,19 +1254,13 @@ export default function AlphabetChampionshipSummary() {
 
                         <CheckCircle2 size={16} className="shrink-0" />
 
-                        {isTagalog
-
-                          ? "Tamang Sagot"
-
-                          : "Correct Answer"}
+                        {isTagalog ? "Tamang Sagot" : "Correct Answer"}
 
                       </div>
 
                       <p className="text-2xl font-black text-emerald-700 wrap-break-word">
 
-                        {item.answer.correct_answer ||
-
-                          item.question.answer}
+                        {correctAnswer}
 
                       </p>
 
@@ -1258,15 +1270,15 @@ export default function AlphabetChampionshipSummary() {
 
                 </div>
 
-                </article>
-              );
-            })}
+              </article>
 
-          </div>
+            );
 
-        </section>
+          })}
 
-      )}
+        </div>
+
+      </section>
 
       {/* Bottom navigation */}
 

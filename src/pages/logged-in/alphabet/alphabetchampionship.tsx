@@ -32,7 +32,6 @@ import {
 
   Loader2,
 
-  RotateCcw,
 
   XCircle,
 
@@ -106,8 +105,6 @@ type AssessmentAttempt = {
 
 };
 
-const VIDEO_URL = "/videos/FSLalphabet.mp4";
-
 const TOTAL_QUESTIONS = 26;
 
 const PASSING_PERCENTAGE = 75;
@@ -120,49 +117,64 @@ const PASSING_SCORE = Math.ceil(
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
-/*
- * Static FSL sign images for Letters A-Y.
- * Letter Z remains on the video until its image asset is available.
- */
+/* Static FSL sign images for all 26 letters. */
+
 const ALPHABET_IMAGES: Record<string, { image: string }> = {
+
   A: { image: "a.jpg" },
+
   B: { image: "b.jpg" },
+
   C: { image: "c.jpg" },
+
   D: { image: "d.jpg" },
+
   E: { image: "e.jpg" },
+
   F: { image: "f.jpg" },
+
   G: { image: "g.jpg" },
+
   H: { image: "h.jpg" },
+
   I: { image: "i.jpg" },
-  J: { image: "j.jpg" },
+
+  J: { image: "j.png" },
+
   K: { image: "k.jpg" },
+
   L: { image: "l.jpg" },
+
   M: { image: "m.jpg" },
+
   N: { image: "n.jpg" },
+
   O: { image: "o.jpg" },
+
   P: { image: "p.jpg" },
+
   Q: { image: "q.jpg" },
+
   R: { image: "r.jpg" },
+
   S: { image: "s.jpg" },
+
   T: { image: "t.jpg" },
+
   U: { image: "u.jpg" },
+
   V: { image: "v.jpg" },
+
   W: { image: "w.jpg" },
+
   X: { image: "x.jpg" },
+
   Y: { image: "y.jpg" },
+
+  Z: { image: "z.png" },
+
 };
 
-/*
- * Video timestamp retained for Letter Z only.
- */
-const ALPHABET_TIMESTAMPS: Record<
-  string,
-  { start: number; end: number }
-> = {
-  Z: { start: 60.00, end: 63.25 },
-};
-
-const VIDEO_END_BUFFER = 0.05;
 
 /* ---------------------------------------------------------
 
@@ -372,7 +384,6 @@ export default function Championship() {
 
     searchParams.get("newAttempt") === "true";
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const loadingRef = useRef(false);
 
@@ -380,11 +391,6 @@ export default function Championship() {
 
   const initializedRef = useRef(false);
 
-  const playbackCleanupRef = useRef<(() => void) | null>(
-
-    null
-
-  );
 
   const [loading, setLoading] = useState(true);
 
@@ -450,15 +456,10 @@ export default function Championship() {
 
   }, [questions, currentQuestionIndex]);
 
-  /*
-   * Only Letter Z uses the video segment.
-   */
-  const currentTimestamp =
-    currentQuestion?.letter === "Z"
-      ? ALPHABET_TIMESTAMPS.Z
-      : null;
   const currentImage = currentQuestion
+
     ? ALPHABET_IMAGES[currentQuestion.letter] ?? null
+
     : null;
 
   const score = useMemo(
@@ -551,12 +552,6 @@ export default function Championship() {
 
       : "Correct answer:",
 
-    watchAgain: isTagalog
-
-      ? "PANOORIN MULI"
-
-      : "WATCH AGAIN",
-
     next: isTagalog ? "SUSUNOD" : "NEXT",
 
     finish: isTagalog ? "TAPUSIN" : "FINISH",
@@ -564,12 +559,6 @@ export default function Championship() {
     saving: isTagalog ? "Sine-save..." : "Saving...",
 
     back: isTagalog ? "BUMALIK" : "GO BACK",
-
-    videoUnavailable: isTagalog
-
-      ? "Hindi ma-play ang video. Pakisubukang muli."
-
-      : "The video could not be played. Please try again.",
 
     errorTitle: isTagalog
 
@@ -602,341 +591,14 @@ export default function Championship() {
       : "Your progress is saved.",
 
     instruction: isTagalog
+
       ? "Tingnan ang senyas at piliin ang titik na tumutugma rito."
+
       : "Look at the sign and select the letter that matches it.",
 
   };
 
   /* ---------------------------------------------------------
-
-     VIDEO SEEKING AND PLAYBACK
-
-  --------------------------------------------------------- */
-
-  const seekAndPlaySegment = useCallback(
-
-    (
-
-      startTime: number,
-
-      onPlaybackError?: (error: unknown) => void
-
-    ) => {
-
-      const video = videoRef.current;
-
-      if (!video) return () => {};
-
-      let cancelled = false;
-
-      let seekedHandler: (() => void) | null = null;
-
-      let metadataHandler: (() => void) | null = null;
-
-      const removeSeekedHandler = () => {
-
-        if (seekedHandler) {
-
-          video.removeEventListener(
-
-            "seeked",
-
-            seekedHandler
-
-          );
-
-          seekedHandler = null;
-
-        }
-
-      };
-
-      const startPlayback = () => {
-
-        if (cancelled) return;
-
-        const playPromise = video.play();
-
-        if (playPromise !== undefined) {
-
-          playPromise.catch((playError) => {
-
-            if (!cancelled) {
-
-              console.error(
-
-                "Championship video playback error:",
-
-                playError
-
-              );
-
-              onPlaybackError?.(playError);
-
-            }
-
-          });
-
-        }
-
-      };
-
-      const performSeek = () => {
-
-        if (cancelled) return;
-
-        video.pause();
-
-        removeSeekedHandler();
-
-        const targetTime = startTime;
-
-        seekedHandler = () => {
-
-          removeSeekedHandler();
-
-          if (!cancelled) {
-
-            startPlayback();
-
-          }
-
-        };
-
-        video.addEventListener(
-
-          "seeked",
-
-          seekedHandler,
-
-          { once: true }
-
-        );
-
-        video.currentTime = targetTime;
-
-        if (
-
-          !video.seeking &&
-
-          Math.abs(video.currentTime - targetTime) < 0.05
-
-        ) {
-
-          removeSeekedHandler();
-
-          startPlayback();
-
-        }
-
-      };
-
-      if (video.readyState >= 1) {
-
-        performSeek();
-
-      } else {
-
-        metadataHandler = () => {
-
-          metadataHandler = null;
-
-          if (!cancelled) {
-
-            performSeek();
-
-          }
-
-        };
-
-        video.addEventListener(
-
-          "loadedmetadata",
-
-          metadataHandler,
-
-          { once: true }
-
-        );
-
-      }
-
-      return () => {
-
-        cancelled = true;
-
-        removeSeekedHandler();
-
-        if (metadataHandler) {
-
-          video.removeEventListener(
-
-            "loadedmetadata",
-
-            metadataHandler
-
-          );
-
-          metadataHandler = null;
-
-        }
-
-        video.pause();
-
-      };
-
-    },
-
-    []
-
-  );
-
-  /*
-
-   * Automatically play the correct segment whenever
-
-   * the active question changes.
-
-   */
-
-  useEffect(() => {
-
-    if (
-      !currentQuestion ||
-      currentQuestion.letter !== "Z" ||
-      !currentTimestamp ||
-      loading
-    ) {
-
-      return;
-
-    }
-
-    const cleanup = seekAndPlaySegment(
-
-      currentTimestamp.start,
-
-      () => {
-
-        setError(text.videoUnavailable);
-
-      }
-
-    );
-
-    playbackCleanupRef.current = cleanup;
-
-    return () => {
-
-      cleanup();
-
-      if (playbackCleanupRef.current === cleanup) {
-
-        playbackCleanupRef.current = null;
-
-      }
-
-    };
-
-  }, [
-
-    currentQuestion,
-
-    currentTimestamp,
-
-    loading,
-
-    seekAndPlaySegment,
-
-    text.videoUnavailable,
-
-  ]);
-
-  /*
-
-   * Stop playback before the next letter's segment begins.
-
-   */
-
-  const handleVideoTimeUpdate = () => {
-
-    const video = videoRef.current;
-
-    if (!video || !currentTimestamp) return;
-
-    const playbackEnd =
-
-      currentTimestamp.end - VIDEO_END_BUFFER;
-
-    if (video.currentTime >= playbackEnd) {
-
-      video.pause();
-
-      video.currentTime = Math.max(
-
-        currentTimestamp.start,
-
-        playbackEnd
-
-      );
-
-    }
-
-  };
-
-  const handleVideoError = () => {
-
-    setError(text.videoUnavailable);
-
-  };
-
-  /* ---------------------------------------------------------
-
-     WATCH THE CURRENT SIGN AGAIN
-
-  --------------------------------------------------------- */
-
-  const playCurrentSegment = useCallback(() => {
-
-    if (currentQuestion?.letter !== "Z" || !currentTimestamp) return;
-
-    playbackCleanupRef.current?.();
-
-    const cleanup = seekAndPlaySegment(
-
-      currentTimestamp.start,
-
-      () => {
-
-        setError(text.videoUnavailable);
-
-      }
-
-    );
-
-    playbackCleanupRef.current = cleanup;
-
-  }, [
-
-    currentQuestion,
-    currentTimestamp,
-
-    seekAndPlaySegment,
-
-    text.videoUnavailable,
-
-  ]);
-
-  const handleWatchAgain = () => {
-
-    setError("");
-
-    playCurrentSegment();
-
-  };
-
-  /* ---------------------------------------------------------
-
      COMPLETE AN ATTEMPT
 
   --------------------------------------------------------- */
@@ -2041,51 +1703,22 @@ export default function Championship() {
 
           </div>
 
-          {/* FSL SIGN IMAGE FOR A-Y / VIDEO FOR Z */}
-          {currentQuestion.letter === "Z" ? (
-            <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-black shadow-md aspect-video flex items-center justify-center">
-              <video
-                ref={videoRef}
-                src={VIDEO_URL}
+          {/* FSL sign image */}
+          <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-md aspect-video flex items-center justify-center">
+            {currentImage ? (
+              <img
+                src={`/alphabet/${currentImage.image}`}
+                alt={`FSL letter ${currentQuestion.letter}`}
                 className="h-full w-full object-contain"
-                playsInline
-                preload="auto"
-                onTimeUpdate={handleVideoTimeUpdate}
-                onError={handleVideoError}
               />
-            </div>
-          ) : (
-            <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-md aspect-video flex items-center justify-center">
-              {currentImage ? (
-                <img
-                  src={`/alphabet/${currentImage.image}`}
-                  alt={`FSL letter ${currentQuestion.letter}`}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                <p className="px-4 text-center text-sm font-semibold text-slate-500">
-                  {isTagalog
-                    ? "Hindi available ang larawan ng titik na ito."
-                    : "The image for this letter is unavailable."}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* VIDEO REPLAY CONTROL - LETTER Z ONLY */}
-          {currentQuestion.letter === "Z" && (
-            <div className="mt-4 flex justify-center">
-              <button
-                type="button"
-                onClick={handleWatchAgain}
-                disabled={saving}
-                className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-full border-b-4 border-sky-700 bg-sky-500 px-6 text-sm sm:text-base font-extrabold text-white transition-all hover:-translate-y-0.5 hover:bg-sky-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-50"
-              >
-                <RotateCcw size={19} aria-hidden="true" />
-                {text.watchAgain}
-              </button>
-            </div>
-          )}
+            ) : (
+              <p className="px-4 text-center text-sm font-semibold text-slate-500">
+                {isTagalog
+                  ? "Hindi available ang larawan ng titik na ito."
+                  : "The image for this letter is unavailable."}
+              </p>
+            )}
+          </div>
 
           {/* ANSWER OPTIONS */}
 

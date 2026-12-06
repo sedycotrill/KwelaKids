@@ -36,7 +36,7 @@ const ALPHABET_IMAGES: Record<string, { image: string }> = {
   G: { image: "g.jpg" },
   H: { image: "h.jpg" },
   I: { image: "i.jpg" },
-  J: { image: "j.jpg" },
+  J: { image: "j.png" },
   K: { image: "k.jpg" },
   L: { image: "l.jpg" },
   M: { image: "m.jpg" },

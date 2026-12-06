@@ -10,8 +10,6 @@ import {
 
   Check,
 
-  RotateCcw,
-
   Award,
 
   Languages,
@@ -36,20 +34,36 @@ const ALPHABET = "NOPQRSTUVWXYZ".split("");
 
 const PART_KEY = "part_2";
 
-// Part 2 image assets. Z intentionally remains video-based until its image is supplied.
+// Part 2 FSL sign images (N–Z).
+
 const ALPHABET_IMAGES: Record<string, { image: string }> = {
+
   N: { image: "n.jpg" },
+
   O: { image: "o.jpg" },
+
   P: { image: "p.jpg" },
+
   Q: { image: "q.jpg" },
+
   R: { image: "r.jpg" },
+
   S: { image: "s.jpg" },
+
   T: { image: "t.jpg" },
+
   U: { image: "u.jpg" },
+
   V: { image: "v.jpg" },
+
   W: { image: "w.jpg" },
+
   X: { image: "x.jpg" },
+
   Y: { image: "y.jpg" },
+
+  Z: { image: "z.png" },
+
 };
 
 const CHECKPOINTS = {
@@ -60,41 +74,6 @@ const CHECKPOINTS = {
 
 } as const;
 
-const ALPHABET_TIMESTAMPS: Record<
-
-  string,
-
-  { start: number; end: number }
-
-> = {
-
-  N: { start: 34, end: 36 },
-
-  O: { start: 37, end: 39 },
-
-  P: { start: 39, end: 41 },
-
-  Q: { start: 41, end: 43 },
-
-  R: { start: 43, end: 45 },
-
-  S: { start: 45, end: 47 },
-
-  T: { start: 47, end: 49 },
-
-  U: { start: 50, end: 52 },
-
-  V: { start: 52, end: 53 },
-
-  W: { start: 54, end: 55 },
-
-  X: { start: 56, end: 57 },
-
-  Y: { start: 58, end: 59 },
-
-  Z: { start: 60, end: 63 },
-
-};
 
 const DESCRIPTIONS_EN: Record<string, string> = {
 
@@ -386,10 +365,6 @@ export default function AlphabetTutorialPart2() {
 
   const [progressError, setProgressError] = useState("");
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  const testVideoRef = useRef<HTMLVideoElement>(null);
-
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -402,7 +377,7 @@ export default function AlphabetTutorialPart2() {
 
   const isLast = currentIndex === total - 1;
 
-  const timestamp = ALPHABET_TIMESTAMPS[currentLetter];
+  const currentImage = ALPHABET_IMAGES[currentLetter];
 
   const description = isTagalog
 
@@ -914,106 +889,6 @@ export default function AlphabetTutorialPart2() {
 
   // --------------------------------------------------
 
-  // VIDEO SEGMENT EFFECTS
-
-  // --------------------------------------------------
-
-  useEffect(() => {
-
-    if (isQuickTest || currentLetter !== "Z") return;
-
-    const video = videoRef.current;
-
-    if (!video) return;
-
-    const setVideoSegment = () => {
-
-      video.pause();
-
-      video.currentTime = timestamp.start;
-
-    };
-
-    if (video.readyState >= 1) {
-
-      setVideoSegment();
-
-    } else {
-
-      video.addEventListener("loadedmetadata", setVideoSegment, {
-
-        once: true,
-
-      });
-
-    }
-
-    return () => {
-
-      video.removeEventListener("loadedmetadata", setVideoSegment);
-
-    };
-
-  }, [currentLetter, timestamp.start, timestamp.end, isQuickTest]);
-
-  useEffect(() => {
-
-    if (
-      !isQuickTest ||
-      questions.length === 0 ||
-      questions[testIndex]?.letter !== "Z"
-    ) {
-      return;
-    }
-
-    const video = testVideoRef.current;
-
-    if (!video) return;
-
-    const currentQuestion = questions[testIndex];
-
-    const questionTimestamp =
-
-      ALPHABET_TIMESTAMPS[currentQuestion.letter];
-
-    const setTestVideoSegment = () => {
-
-      video.pause();
-
-      video.currentTime = questionTimestamp.start;
-
-    };
-
-    if (video.readyState >= 1) {
-
-      setTestVideoSegment();
-
-    } else {
-
-      video.addEventListener("loadedmetadata", setTestVideoSegment, {
-
-        once: true,
-
-      });
-
-    }
-
-    return () => {
-
-      video.removeEventListener(
-
-        "loadedmetadata",
-
-        setTestVideoSegment
-
-      );
-
-    };
-
-  }, [isQuickTest, testIndex, questions]);
-
-  // --------------------------------------------------
-
   // LETTER PICKER AUTO-SCROLL
 
   // --------------------------------------------------
@@ -1039,126 +914,6 @@ export default function AlphabetTutorialPart2() {
     });
 
   }, [currentIndex, isQuickTest]);
-
-  // --------------------------------------------------
-
-  // VIDEO CONTROLS
-
-  // --------------------------------------------------
-
-  const handleVideoTimeUpdate = () => {
-
-    const video = videoRef.current;
-
-    if (!video) return;
-
-    if (
-
-      timestamp.end > timestamp.start &&
-
-      video.currentTime >= timestamp.end
-
-    ) {
-
-      video.pause();
-
-    }
-
-  };
-
-  const handleTestVideoTimeUpdate = () => {
-
-    const video = testVideoRef.current;
-
-    if (!video || questions.length === 0) return;
-
-    const questionTimestamp =
-
-      ALPHABET_TIMESTAMPS[questions[testIndex].letter];
-
-    if (
-
-      questionTimestamp.end > questionTimestamp.start &&
-
-      video.currentTime >= questionTimestamp.end
-
-    ) {
-
-      video.pause();
-
-    }
-
-  };
-
-  const handleVideoPlay = () => {
-
-    const video = videoRef.current;
-
-    if (!video) return;
-
-    if (
-
-      video.currentTime >= timestamp.end - 0.1 ||
-
-      video.currentTime < timestamp.start
-
-    ) {
-
-      video.currentTime = timestamp.start;
-
-    }
-
-  };
-
-  const handleTestVideoPlay = () => {
-
-    const video = testVideoRef.current;
-
-    if (!video || questions.length === 0) return;
-
-    const questionTimestamp =
-
-      ALPHABET_TIMESTAMPS[questions[testIndex].letter];
-
-    if (
-
-      video.currentTime >= questionTimestamp.end - 0.1 ||
-
-      video.currentTime < questionTimestamp.start
-
-    ) {
-
-      video.currentTime = questionTimestamp.start;
-
-    }
-
-  };
-
-  const handleReplay = () => {
-
-    const video = videoRef.current;
-
-    if (!video) return;
-
-    video.currentTime = timestamp.start;
-
-    video.play().catch(() => {});
-
-  };
-
-  const handleTestReplay = () => {
-
-    const video = testVideoRef.current;
-
-    if (!video || questions.length === 0) return;
-
-    video.currentTime =
-
-      ALPHABET_TIMESTAMPS[questions[testIndex].letter].start;
-
-    video.play().catch(() => {});
-
-  };
 
   // --------------------------------------------------
 
@@ -1639,6 +1394,7 @@ export default function AlphabetTutorialPart2() {
     if (isQuickTest && questions.length === 3) {
 
       const currentQuestion = questions[testIndex];
+      const currentQuestionImage = ALPHABET_IMAGES[currentQuestion.letter];
 
       return (
 
@@ -1849,24 +1605,13 @@ export default function AlphabetTutorialPart2() {
             <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
 
               <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-white">
-                {currentQuestion.letter === "Z" ? (
-                  <video
-                    ref={testVideoRef}
-                    src="/videos/FSLalphabet.mp4"
-                    controls
-                    playsInline
-                    preload="metadata"
-                    onTimeUpdate={handleTestVideoTimeUpdate}
-                    onPlay={handleTestVideoPlay}
-                    className="h-full w-full object-contain bg-black"
-                  />
-                ) : (
-                  <img
-                    src={`/alphabet/${ALPHABET_IMAGES[currentQuestion.letter].image}`}
-                    alt={`FSL letter ${currentQuestion.letter}`}
-                    className="h-full w-full object-contain"
-                  />
-                )}
+
+                <img
+                  src={`/alphabet/${currentQuestionImage.image}`}
+                  alt={`FSL letter ${currentQuestion.letter}`}
+                  className="h-full w-full object-contain"
+                />
+
               </div>
 
               <div className="flex flex-col justify-center gap-4 px-4 py-5 sm:px-6 sm:py-6">
@@ -1952,17 +1697,6 @@ export default function AlphabetTutorialPart2() {
                   })}
 
                 </div>
-
-                {currentQuestion.letter === "Z" && (
-                  <button
-                    type="button"
-                    onClick={handleTestReplay}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-b-4 border-sky-700 bg-sky-500 text-sm sm:text-base font-extrabold text-white transition-all hover:-translate-y-0.5 hover:bg-sky-600 active:translate-y-0.5 active:border-b-2 sm:w-auto sm:self-start sm:px-6"
-                  >
-                    <RotateCcw size={19} aria-hidden="true" />
-                    {isTagalog ? "Panoorin ulit" : "Watch again"}
-                  </button>
-                )}
 
               </div>
 
@@ -2301,24 +2035,13 @@ export default function AlphabetTutorialPart2() {
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#B8DDF6] bg-white shadow-sm md:grid-cols-[57%_43%]">
 
             <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-white">
-              {currentLetter === "Z" ? (
-                <video
-                  ref={videoRef}
-                  src="/videos/FSLalphabet.mp4"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  onTimeUpdate={handleVideoTimeUpdate}
-                  onPlay={handleVideoPlay}
-                  className="h-full w-full object-contain bg-black"
-                />
-              ) : (
-                <img
-                  src={`/alphabet/${ALPHABET_IMAGES[currentLetter].image}`}
-                  alt={`FSL letter ${currentLetter}`}
-                  className="h-full w-full object-contain"
-                />
-              )}
+
+              <img
+                src={`/alphabet/${currentImage.image}`}
+                alt={`FSL letter ${currentLetter}`}
+                className="h-full w-full object-contain"
+              />
+
             </div>
 
             <div className="flex flex-col justify-center gap-4 px-4 py-5 sm:px-6 sm:py-6">
@@ -2352,17 +2075,6 @@ export default function AlphabetTutorialPart2() {
                 </p>
 
               </div>
-
-              {currentLetter === "Z" && (
-                <button
-                  type="button"
-                  onClick={handleReplay}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-b-4 border-sky-700 bg-sky-500 text-sm sm:text-base font-extrabold text-white transition-all hover:-translate-y-0.5 hover:bg-sky-600 active:translate-y-0.5 active:border-b-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-auto sm:self-start sm:px-6"
-                >
-                  <RotateCcw size={19} aria-hidden="true" />
-                  {isTagalog ? "Panoorin ulit" : "Watch again"}
-                </button>
-              )}
 
             </div>
 
