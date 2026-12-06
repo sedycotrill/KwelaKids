@@ -1,75 +1,66 @@
-# React + TypeScript + Vite
+<p align="center">
+  <img src="https://i.imgur.com/WdDUsDy.png" alt="KwelaKids logo" width="220" />
+</p>
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+# KwelaKids
 
-Currently, two official plugins are available:
+**One knowledge at a time.**
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 1. What the project does
 
-## React Compiler
+KwelaKids is a web-based learning application that helps users explore **Filipino Sign Language (FSL)** through visual learning materials and guided activities. The current learning categories are **Alphabet**, **Numbers**, and **Greetings**. The app also includes learner accounts, tutorials, and category-based championship activities.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Visit the application: [kwela-kids-one.vercel.app](https://kwela-kids-one.vercel.app/)
 
-## Expanding the ESLint configuration
+## 2. Why the project is useful
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+KwelaKids brings FSL learning resources and practice activities together in one place. Its visual lessons and guided activities give learners a way to review signs, follow lessons, and practice at their own pace. It is a learning aid and does not replace instruction from qualified FSL educators.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## 3. How users can get started
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Use KwelaKids
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Open the [KwelaKids website](https://kwela-kids-one.vercel.app/) and sign in or create an account to access the learning categories.
 
-```
+### Run the project locally
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+**Requirements:** Node.js 26.x and npm.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+1. Clone the repository and install dependencies:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+   ```bash
+   git clone https://github.com/sedycotrill/KwelaKids.git
+   cd KwelaKids
+   npm ci
+   ```
 
-```
+2. Create a root-level `.env.local` file with the Supabase frontend configuration:
+
+   ```env
+   VITE_SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+   ```
+
+3. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+4. Create a production build when needed:
+
+   ```bash
+   npm run build
+   ```
+
+The frontend uses Supabase for authentication and backend services. Do not put service-role keys, database passwords, SMTP credentials, or other private secrets in `VITE_` variables or client-side code.
+
+## 4. Where users can get help
+
+For bug reports, questions, or feature requests, open an issue in the [KwelaKids GitHub repository](https://github.com/sedycotrill/KwelaKids/issues). Include a clear description of the problem and steps to reproduce it; do not include passwords, API keys, or other private information.
+
+## 5. Who maintains and contributes to the project
+
+The repository is maintained by [@sedycotrill](https://github.com/sedycotrill), with contributions from the KwelaKids project collaborators. Contributions and fixes can be proposed through GitHub issues and pull requests.
+
+Please confirm that you have permission to contribute or redistribute any learning videos, images, illustrations, audio, fonts, or other media you submit. No open-source license is currently included, so ask the maintainers before reusing or redistributing project code or assets.
