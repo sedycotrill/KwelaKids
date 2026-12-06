@@ -15,6 +15,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { supabase } from "../../../lib/supabase";
 
 import theoreticalImage from "../../../assets/theoretical.svg";
+import practicalImage from "../../../assets/practical.svg";
 import championshipImage from "../../../assets/championship.svg";
 import ropeImage from "../../../assets/rope.svg";
 
@@ -485,7 +486,7 @@ export default function AlphabetPage() {
     },
     {
       id: 2,
-      image: theoreticalImage,
+      image: practicalImage,
       name: part2Name,
       position: "left-[44%] top-[39%]",
       locked: !isPart2Unlocked,
