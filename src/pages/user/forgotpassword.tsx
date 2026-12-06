@@ -68,42 +68,97 @@ export default function ForgotPassword() {
     };
 
     return (
-        <main className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#F7FAFE]">
+        <main className="relative flex min-h-[100svh] w-full items-center justify-center overflow-x-hidden bg-[#F7FAFE] lg:min-h-screen">
 
-            {/* Background */}
+            {/* Background Illustration */}
             <img
                 src={background}
                 alt=""
                 aria-hidden="true"
-                className="absolute inset-0 h-full w-full object-cover"
+                className="
+                    pointer-events-none
+                    absolute inset-0 z-0
+                    h-full w-full
+                    select-none
+                    object-contain object-left-top
+                    lg:object-cover lg:object-left
+                "
             />
 
             {/* Character Illustration */}
             <img
                 src={person}
                 alt="KwelaKids character"
-                className="absolute bottom-0 z-0 h-[115%] w-[500%] translate-x-[-100px] translate-y-[20px] object-fill object-bottom"
+                aria-hidden="true"
+                className="
+                    pointer-events-none
+                    absolute bottom-0 left-0 z-0
+                    h-auto w-[130vw] max-w-none
+                    select-none
+                    object-contain object-left-bottom
+
+                    sm:w-[110vw]
+                    md:w-[90vw]
+
+                    lg:left-auto
+                    lg:h-[115%]
+                    lg:w-[500%]
+                    lg:translate-x-[-100px]
+                    lg:translate-y-[20px]
+                    lg:object-fill
+                    lg:object-bottom
+                "
             />
 
             {/* Forgot Password Card */}
-            <section className="relative z-10 ml-auto mr-[9%] left-[-30px] flex min-h-screen w-full max-w-[480px] items-center justify-center px-4 sm:px-0">
-                <div className="flex min-h-[255px] w-full flex-col justify-center rounded-[18px] border border-[#A5A5A5] bg-white px-8 py-8 shadow-[0_3px_12px_rgba(0,0,0,0.08)] sm:px-10">
+            <section
+                className="
+                    relative z-10
+                    mx-auto flex
+                    min-h-[100svh]
+                    w-full max-w-[480px]
+                    items-center justify-center
+                    px-4 py-8
 
+                    sm:px-6
+
+                    lg:ml-auto
+                    lg:mr-[9%]
+                    lg:left-[-30px]
+                    lg:min-h-screen
+                    lg:px-0 lg:py-0
+                "
+            >
+                <div
+                    className="
+                        flex min-h-[255px] w-full
+                        flex-col justify-center
+                        rounded-[18px]
+                        border border-[#A5A5A5]
+                        bg-white
+                        px-5 py-7
+                        shadow-[0_3px_12px_rgba(0,0,0,0.08)]
+
+                        sm:px-10 sm:py-8
+                    "
+                >
                     {/* Heading */}
                     <div className="text-center">
-                        <h1 className="text-[28px] font-extrabold text-black">
+                        <h1 className="text-2xl font-extrabold text-black sm:text-[28px]">
                             Set New Password
                         </h1>
 
-                        <p className="mt-1 text-[13px] leading-[18px] text-black">
+                        <p className="mt-1 text-xs leading-[18px] text-black sm:text-[13px]">
                             No worries! Enter your email and we will send you
-                            <br className="hidden sm:block" />
                             a link to reset your password.
                         </p>
                     </div>
 
                     {/* Form */}
-                    <form onSubmit={handleSubmit} className="mt-6">
+                    <form
+                        onSubmit={handleSubmit}
+                        className="mt-5 sm:mt-6"
+                    >
                         <div>
                             <input
                                 type="email"
@@ -120,26 +175,57 @@ export default function ForgotPassword() {
                                 aria-invalid={Boolean(error)}
                                 required
                                 disabled={isSubmitting}
-                                className={`h-[42px] w-full rounded-full border bg-white px-3 text-[13px] text-black shadow-[0_2px_4px_rgba(0,0,0,0.18)] outline-none transition placeholder:text-black focus:border-[#6254F5] focus:ring-2 focus:ring-[#6254F5]/20 ${
-                                    error
-                                        ? "border-red-500"
-                                        : "border-[#A5A5A5]"
-                                }`}
+                                className={`
+                                    h-[46px] w-full
+                                    rounded-full
+                                    border
+                                    bg-white
+                                    px-3
+                                    text-[13px] text-black
+                                    shadow-[0_2px_4px_rgba(0,0,0,0.18)]
+                                    outline-none
+                                    transition
+                                    placeholder:text-black
+                                    focus:border-[#6254F5]
+                                    focus:ring-2
+                                    focus:ring-[#6254F5]/20
+                                    sm:h-[44px]
+                                    lg:h-[42px]
+                                    ${
+                                        error
+                                            ? "border-red-500"
+                                            : "border-[#A5A5A5]"
+                                    }
+                                `}
                             />
 
+                            {/* Error Message */}
                             {error && (
                                 <p
                                     role="alert"
-                                    className="mt-2 text-center text-xs text-red-600"
+                                    className="
+                                        mt-2
+                                        break-words
+                                        text-center
+                                        text-xs leading-relaxed
+                                        text-red-600
+                                    "
                                 >
                                     {error}
                                 </p>
                             )}
 
+                            {/* Success Message */}
                             {success && (
                                 <p
                                     role="status"
-                                    className="mt-2 text-center text-xs text-green-700"
+                                    className="
+                                        mt-2
+                                        break-words
+                                        text-center
+                                        text-xs leading-relaxed
+                                        text-green-700
+                                    "
                                 >
                                     {success}
                                 </p>
@@ -150,7 +236,25 @@ export default function ForgotPassword() {
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="mt-5 h-[40px] w-full rounded-full bg-[#6254F5] text-[13px] font-bold text-white shadow-[0_2px_3px_rgba(0,0,0,0.25)] transition hover:bg-[#5142E5] focus:outline-none focus:ring-2 focus:ring-[#6254F5] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="
+                                mt-4
+                                h-[46px] w-full
+                                rounded-full
+                                bg-[#6254F5]
+                                text-[13px] font-bold text-white
+                                shadow-[0_2px_3px_rgba(0,0,0,0.25)]
+                                transition
+                                hover:bg-[#5142E5]
+                                focus:outline-none
+                                focus:ring-2
+                                focus:ring-[#6254F5]
+                                focus:ring-offset-2
+                                disabled:cursor-not-allowed
+                                disabled:opacity-60
+
+                                sm:mt-5 sm:h-[44px]
+                                lg:h-[40px]
+                            "
                         >
                             {isSubmitting
                                 ? "Sending..."
@@ -162,7 +266,21 @@ export default function ForgotPassword() {
                     <button
                         type="button"
                         onClick={() => navigate("/signin")}
-                        className="mt-4 text-center text-[12px] text-[#6254F5] underline underline-offset-2 hover:text-[#4938D8]"
+                        className="
+                            mt-3
+                            inline-flex
+                            min-h-[44px]
+                            items-center justify-center
+                            self-center
+                            text-center
+                            text-[12px]
+                            text-[#6254F5]
+                            underline underline-offset-2
+                            transition
+                            hover:text-[#4938D8]
+
+                            sm:mt-4
+                        "
                     >
                         Back to Sign In
                     </button>
