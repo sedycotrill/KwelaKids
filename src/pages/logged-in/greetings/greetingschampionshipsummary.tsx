@@ -334,7 +334,7 @@ function GreetingReviewVideo({
           onPause={handlePause}
           onError={() => setVideoError(true)}
           aria-label={`${greeting} FSL sign video`}
-          className="aspect-video h-full max-h-[520px] w-full bg-black object-contain"
+          className="aspect-video h-full max-h-130 w-full bg-black object-contain"
         />
       )}
     </div>

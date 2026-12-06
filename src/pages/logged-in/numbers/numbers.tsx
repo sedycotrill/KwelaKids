@@ -66,7 +66,7 @@ const LANDSCAPE_LAYOUT: StageLayout = {
   height: MAP_DESIGN_HEIGHT,
 };
 
-const PORTRAIT_LAYOUT: StageLayout = { width: 400, height: 920 };
+const PORTRAIT_LAYOUT: StageLayout = { width: 400, height: 760 };
 
 const DESKTOP_LAYOUTS: readonly StageLayout[] = [LANDSCAPE_LAYOUT];
 
@@ -76,13 +76,13 @@ const COMPACT_LAYOUTS: readonly StageLayout[] = [
 ];
 
 // Posisyon ng bawat isla sa PORTRAIT stage (1 = ibaba, 3 = itaas).
-const PORTRAIT_SLOT_WIDTH = 180;
-const PORTRAIT_ISLAND_BOX = 136;
+const PORTRAIT_SLOT_WIDTH = 188;
+const PORTRAIT_ISLAND_BOX = 160;
 
 const PORTRAIT_SLOTS = [
-  { x: 14, y: 630 },
-  { x: 206, y: 335 },
-  { x: 14, y: 30 },
+  { x: 10, y: 495 },
+  { x: 202, y: 255 },
+  { x: 10, y: 18 },
 ].map((slot) => ({
   ...slot,
   center: {
@@ -272,7 +272,7 @@ function Island({
       {/* Island picture */}
       <span
         className={`relative flex items-center justify-center overflow-visible ${
-          isDesktop ? "h-56 w-56" : "h-34 w-34"
+          isDesktop ? "h-56 w-56" : "h-40 w-40"
         }`}
       >
         <img
@@ -282,7 +282,7 @@ function Island({
           className={`
             pointer-events-none h-full w-full object-contain
             transition-all duration-300 ease-in-out motion-reduce:transition-none
-            ${isDesktop ? "scale-400" : "scale-275"}
+            ${isDesktop ? "scale-400" : "scale-330"}
             ${
               isDisabled
                 ? "grayscale"

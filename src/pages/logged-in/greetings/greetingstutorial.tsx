@@ -240,6 +240,20 @@ export default function GreetingsTutorialPart1() {
     : DESCRIPTIONS_EN[currentGreeting];
   const isMusicActive = isPlaying && volume > 0;
 
+  // Kusang i-scroll ang active greeting chip sa gitna kapag lumipat ng greeting
+  useEffect(() => {
+    if (authLoading || progressLoading || isQuickTest) return;
+
+    const activeChip = chipRefs.current[currentIndex];
+    if (!activeChip) return;
+
+    activeChip.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+      inline: "center",
+    });
+  }, [currentIndex, isQuickTest, authLoading, progressLoading]);
+
   const queueSave = (operation: () => Promise<void>, label: string): Promise<boolean> => {
     const run = saveQueue.current.then(operation);
     saveQueue.current = run.then(
@@ -968,14 +982,14 @@ export default function GreetingsTutorialPart1() {
           </p>
           <div className="h-3 w-full overflow-hidden rounded-full bg-white/80">
             <div
-              className="h-full rounded-full bg-[#36A9F4]"
+              className="h-full rounded-full bg-[#36A9F4] transition-all duration-300"
               style={{ width: `${((currentIndex + 1) / total) * 100}%` }}
             />
           </div>
         </div>
 
         {/* GREETINGS CHIPS */}
-        <div className="mb-4 sm:mb-5 flex w-full max-w-full gap-2 overflow-x-auto pb-2">
+        <div className="mb-4 sm:mb-5 flex w-full max-w-full gap-2 overflow-x-auto scroll-smooth pb-2">
           {GREETINGS_PART_1.map((greeting, position) => {
             const isCurrent = position === currentIndex;
             return (
