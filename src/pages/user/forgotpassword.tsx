@@ -80,26 +80,31 @@ export default function ForgotPassword() {
                     absolute inset-0 z-0
                     h-full w-full
                     select-none
-                    object-contain object-left-top
-                    lg:object-cover lg:object-left
+                    object-cover object-center
+                    lg:object-left
                 "
             />
 
-            {/* Character Illustration */}
+            {/* Character Illustration - Above the Card */}
             <img
                 src={person}
-                alt="KwelaKids character"
+                alt=""
                 aria-hidden="true"
                 className="
                     pointer-events-none
-                    absolute bottom-0 left-0 z-0
-                    h-auto w-[130vw] max-w-none
+                    absolute top-0 left-0 z-10
+                    h-auto w-[145vw] max-w-none
                     select-none
-                    object-contain object-left-bottom
+                    object-contain object-left-top
 
-                    sm:w-[110vw]
-                    md:w-[90vw]
+                    sm:left-[15vw]
+                    sm:w-[100vw]
 
+                    md:left-[24vw]
+                    md:w-[75vw]
+
+                    lg:top-auto
+                    lg:bottom-0
                     lg:left-auto
                     lg:h-[115%]
                     lg:w-[500%]
@@ -113,20 +118,26 @@ export default function ForgotPassword() {
             {/* Forgot Password Card */}
             <section
                 className="
-                    relative z-10
+                    relative z-20
                     mx-auto flex
                     min-h-[100svh]
                     w-full max-w-[480px]
                     items-center justify-center
                     px-4 py-8
+                    pt-[65vw]
 
                     sm:px-6
+                    sm:pt-[46vw]
+
+                    md:pt-[35vw]
 
                     lg:ml-auto
                     lg:mr-[9%]
                     lg:left-[-30px]
                     lg:min-h-screen
-                    lg:px-0 lg:py-0
+                    lg:px-0
+                    lg:py-0
+                    lg:pt-0
                 "
             >
                 <div
